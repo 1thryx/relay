@@ -76,6 +76,10 @@ function Transfer({ j }: { j: Job }) {
           {eta > 0
             ? " · " + Math.floor(eta / 60) + "m " + (eta % 60) + "s left"
             : ""}
+          {j.replacement ? " · New version" : ""}
+          {j.startAt && !done && j.startAt > Date.now()
+            ? " · " + new Date(j.startAt).toLocaleString()
+            : ""}
           {done ? " · " + date(j.created) : ""}
         </div>
         {active && <progress value={pct} max={100} />}
@@ -88,7 +92,9 @@ function Transfer({ j }: { j: Job }) {
         }
       >
         {done && <Check size={14} />}
-        {j.state}
+        {j.state === "Queued" && j.startAt && j.startAt > Date.now()
+          ? "Scheduled"
+          : j.state}
         {active && pct > 0 ? " " + Math.round(pct) + "%" : ""}
       </span>
       <div className="row tight">

@@ -1,0 +1,498 @@
+import { useEffect, useState } from "react";
+import {
+  FolderOpen,
+  Workflow,
+  Play,
+  Pause,
+  Trash2,
+  Filter,
+  CloudUpload,
+  Plus,
+  ChevronRight,
+  Eye,
+  Clock3,
+  ArrowDown,
+  Lock,
+  Link2,
+} from "lucide-react";
+import {
+  root,
+  useApp,
+  call,
+  task,
+  ask,
+  toast,
+  modal,
+  native,
+  go,
+  get,
+} from "./store";
+import { useBusy, Toggle, IconButton } from "./ui";
+import { targets, leaf } from "./workspace";
+const presets = [
+  ["Video delivery", "mp4, mov, mkv, webm", 100, true, ""],
+  ["Photo exports", "jpg, jpeg, png, webp", 0, true, ""],
+  ["Daily documents", "pdf, docx, xlsx, txt", 0, false, "18:00"],
+  ["Custom rule", "", 0, false, ""],
+] as const;
+const initial = (i = 0) => ({
+  title: String(presets[i][0]),
+  source: "",
+  extensions: String(presets[i][1]),
+  minimum: Number(presets[i][2]),
+  contains: "",
+  recurse: false,
+  include: false,
+  public: false,
+  copy: false,
+  optimize: Boolean(presets[i][3]),
+  daily: String(presets[i][4]),
+  group: false,
+  parent: root.id,
+  destination: root.name,
+});
+type Rule = ReturnType<typeof initial> & {
+  id: string;
+  enabled: boolean;
+  last: number;
+  count: number;
+  warning: string;
+};
+export default function Automations() {
+  const { active, local, accounts } = useApp();
+  const [rules, setRules] = useState<Rule[]>([]),
+    [draft, edit] = useState(initial()),
+    [open, toggle] = useState(false),
+    [preview, show] = useState<{ count: number; sample: string[] }>();
+  const { run, error, busy } = useBusy();
+  const destinations = targets(local.destination, local.pins);
+  const patch = (p: Partial<Rule>) => {
+    edit((d) => ({ ...d, ...p }));
+    show(undefined);
+  };
+  const request = (action: string, input: unknown = {}) =>
+    call<Rule[]>("workflows", { uid: active, action, input });
+  useEffect(() => {
+    if (!active || !native) return;
+    let alive = true;
+    const load = async () => {
+      const list = await request("list");
+      if (alive) setRules(list);
+    };
+    task(load());
+    const id = setInterval(() => task(load()), 15000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [active]);
+  async function save() {
+    if (active !== get().active) throw Error("Account changed.");
+    setRules(await request("create", draft));
+    toggle(false);
+    edit(initial());
+    show(undefined);
+    toast("Automation enabled");
+  }
+  function start(i: number) {
+    edit(initial(i));
+    toggle(true);
+    show(undefined);
+  }
+  const summary = draft.daily
+    ? "Daily at " + draft.daily
+    : "New or changed file";
+  return (
+    <div className="workspace scroll bench">
+      <div className="row between flex-wrap">
+        <h1>Automations</h1>
+        {!open ? (
+          <button className="primary" onClick={() => start(3)}>
+            <Plus />
+            New rule
+          </button>
+        ) : (
+          <button onClick={() => toggle(false)}>Cancel</button>
+        )}
+      </div>
+      <p className="intro">
+        Watch local folders while Relay is running. Rules follow the active
+        Drive account.
+      </p>
+      {!open && rules.length > 0 && (
+        <section className="rules">
+          {rules.map((r) => (
+            <article className="well" key={r.id}>
+              <div className="row">
+                <div className={"stepIcon " + (r.enabled ? "mint" : "")}>
+                  <Workflow />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="truncate">{r.title}</h3>
+                  <small>
+                    {r.enabled ? "Active" : "Paused"} · {r.count} queued{" "}
+                    {r.last ? " · " + new Date(r.last).toLocaleString() : ""}
+                  </small>
+                </div>
+                <IconButton
+                  title={r.enabled ? "Pause rule" : "Resume rule"}
+                  icon={r.enabled ? Pause : Play}
+                  click={() =>
+                    task(
+                      run(async () =>
+                        setRules(
+                          await request(r.enabled ? "pause" : "resume", {
+                            id: r.id,
+                          }),
+                        ),
+                      ),
+                    )
+                  }
+                />
+                <IconButton
+                  title="Delete rule"
+                  icon={Trash2}
+                  click={() =>
+                    ask(
+                      "Remove " + r.title + "?",
+                      "Files and previously queued transfers will stay where they are.",
+                      async () => {
+                        setRules(await request("delete", { id: r.id }));
+                        modal();
+                      },
+                    )
+                  }
+                />
+              </div>
+              <div className="flowline">
+                <span title={r.source}>{leaf(r.source)}</span>
+                <ChevronRight />
+                {r.extensions || "Any file"} · ≥ {r.minimum} MB
+                {r.optimize ? " · Compress" : ""}
+                <ChevronRight />
+                <span>{r.destination}</span>
+                {r.public ? <Link2 /> : <Lock />}
+              </div>
+              <small>
+                {r.daily ? "Every day at " + r.daily : "On change"} ·{" "}
+                {r.public
+                  ? "Anyone with the link can view"
+                  : "No new permissions"}
+                {r.copy ? " · Auto-copy" : ""}
+                {r.group ? " · Dated folders" : ""}
+              </small>
+              {r.warning && <p className="error">{r.warning}</p>}
+            </article>
+          ))}
+        </section>
+      )}
+      {!open && (
+        <>
+          <h2 className="subhead">Start with a recipe</h2>
+          <div className="recipes">
+            {presets.slice(0, 3).map(([name, ext, min, compress, daily], i) => (
+              <button key={name} onClick={() => start(i)}>
+                <span className="row between">
+                  <span
+                    className={"stepIcon " + ["purple", "mint", "amber"][i]}
+                  >
+                    {daily ? <Clock3 /> : <Workflow />}
+                  </span>
+                  <ChevronRight />
+                </span>
+                <b>{name}</b>
+                <small>
+                  {compress
+                    ? min
+                      ? "Compress videos of 100 MB or more"
+                      : "Convert images to WebP"
+                    : "Back up changes at 6 PM"}
+                </small>
+                <small>{ext.toUpperCase()}</small>
+              </button>
+            ))}
+          </div>
+          <article className="well flowDemo">
+            <h3>How a rule works</h3>
+            <div className="exampleFlow">
+              {[
+                [FolderOpen, "Watch", "Exports"],
+                [Filter, "Match", "MP4 · 100 MB+"],
+                [CloudUpload, "Deliver", "MP4 · Drive"],
+              ].map(([Icon, name, detail]: any, i) => (
+                <div className="row" key={name}>
+                  {i > 0 && <ChevronRight />}
+                  <div className="stepIcon">
+                    <Icon />
+                  </div>
+                  <div>
+                    <b>{name}</b>
+                    <small>{detail}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </article>
+          <p className="intro">
+            Existing files are skipped unless you include them. You can pause a
+            rule anytime.{" "}
+            <button className="text" onClick={() => go("Uploads")}>
+              View transfers <ChevronRight />
+            </button>
+          </p>
+        </>
+      )}
+      {open && (
+        <div className="flowEditor">
+          <input
+            className="ruleTitle"
+            aria-label="Rule name"
+            placeholder="Name this rule"
+            maxLength={80}
+            value={draft.title}
+            onChange={(e) => patch({ title: e.target.value })}
+          />
+          <article className="well">
+            <div className="stepHeading">
+              <span className="stepIcon purple">
+                <FolderOpen />
+              </span>
+              <div>
+                <small>TRIGGER</small>
+                <h3>{summary}</h3>
+              </div>
+            </div>
+            <div className="formgrid">
+              <label className="span">
+                Local folder
+                <button
+                  className="row"
+                  onClick={() =>
+                    task(
+                      run(async () => {
+                        const paths = await call<string[]>("pick", {
+                          kind: "folder",
+                        });
+                        if (paths.length > 1)
+                          throw Error("Choose one source folder.");
+                        if (paths.length) patch({ source: paths[0] });
+                      }),
+                    )
+                  }
+                >
+                  <FolderOpen />
+                  <span className="truncate" title={draft.source}>
+                    {draft.source || "Choose folder"}
+                  </span>
+                </button>
+              </label>
+              <label>
+                Run
+                <select
+                  value={draft.daily ? "day" : "change"}
+                  onChange={(e) =>
+                    patch({ daily: e.target.value === "day" ? "18:00" : "" })
+                  }
+                >
+                  <option value="change">On new or changed files</option>
+                  <option value="day">Once a day</option>
+                </select>
+              </label>
+              {draft.daily && (
+                <label>
+                  Local time
+                  <input
+                    type="time"
+                    value={draft.daily}
+                    onChange={(e) => patch({ daily: e.target.value })}
+                  />
+                </label>
+              )}
+            </div>
+            <div className="checks">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.recurse}
+                  onChange={() => patch({ recurse: !draft.recurse })}
+                />{" "}
+                Include subfolders
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.include}
+                  onChange={() => patch({ include: !draft.include })}
+                />{" "}
+                Include existing matches
+              </label>
+            </div>
+          </article>
+          <ArrowDown />
+          <article className="well">
+            <div className="stepHeading">
+              <span className="stepIcon amber">
+                <Filter />
+              </span>
+              <div>
+                <small>CONDITIONS</small>
+                <h3>Match all filters</h3>
+              </div>
+            </div>
+            <div className="formgrid">
+              <label>
+                Extensions
+                <input
+                  placeholder="All, or pdf, png"
+                  value={draft.extensions}
+                  onChange={(e) => patch({ extensions: e.target.value })}
+                />
+              </label>
+              <label>
+                Minimum size in MB
+                <input
+                  type="number"
+                  min="0"
+                  value={draft.minimum}
+                  onChange={(e) =>
+                    patch({ minimum: Math.max(0, Math.floor(+e.target.value)) })
+                  }
+                />
+              </label>
+              <label className="span">
+                Name contains
+                <input
+                  value={draft.contains}
+                  placeholder="Optional"
+                  onChange={(e) => patch({ contains: e.target.value })}
+                />
+              </label>
+            </div>
+          </article>
+          <ArrowDown />
+          <article className="well">
+            <div className="stepHeading">
+              <span className="stepIcon mint">
+                <CloudUpload />
+              </span>
+              <div>
+                <small>ACTIONS</small>
+                <h3>Upload to Google Drive</h3>
+              </div>
+            </div>
+            <label className="field">
+              Destination ·{" "}
+              {accounts.find((a) => a.id === active)?.email ||
+                "No connected account"}
+              <select
+                value={draft.parent}
+                onChange={(e) =>
+                  patch({
+                    parent: e.target.value,
+                    destination: e.target.selectedOptions[0].text,
+                  })
+                }
+              >
+                {destinations.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small>
+              Pin a Drive folder to add it here. Files go into one destination
+              and inherit its permissions.
+            </small>
+            {(
+              [
+                [
+                  "optimize",
+                  "Optimize images to WebP and videos to MP4, up to 1920 px wide",
+                ],
+                ["group", "Create a dated folder for each batch"],
+                ["public", "Grant viewer access to anyone with the link"],
+                ["copy", "Copy links after upload"],
+              ] as const
+            ).map(([k, n]) => (
+              <div className="switchRow" key={k}>
+                {n}
+                <Toggle
+                  label={n}
+                  on={draft[k]}
+                  change={(v) => patch({ [k]: v })}
+                />
+              </div>
+            ))}
+          </article>
+          <div className="row flex-wrap between">
+            <button
+              disabled={!draft.source || busy || !active}
+              onClick={() =>
+                task(
+                  run(async () =>
+                    show(
+                      await call("workflows", {
+                        action: "preview",
+                        input: draft,
+                      }),
+                    ),
+                  ),
+                )
+              }
+            >
+              <Eye />
+              Preview matches
+            </button>
+            {!active ? (
+              <button onClick={() => modal("account")}>Connect Drive</button>
+            ) : (
+              <button
+                className="primary"
+                disabled={!draft.source || !draft.title.trim() || busy}
+                onClick={() =>
+                  ask(
+                    "Enable " + draft.title + "?",
+                    summary +
+                      " in " +
+                      draft.source +
+                      " → " +
+                      draft.destination +
+                      ". " +
+                      (draft.include
+                        ? "Existing matches will also upload. "
+                        : "Only new or changed matches will upload. ") +
+                      (draft.public
+                        ? "Anyone with the link will be able to view uploaded content."
+                        : "Existing destination permissions apply."),
+                    async () => {
+                      await save();
+                      modal();
+                    },
+                  )
+                }
+              >
+                <Play />
+                Enable rule
+              </button>
+            )}
+          </div>
+          {preview && (
+            <div className="well">
+              {preview.count} matches now ·{" "}
+              {draft.include
+                ? "Included on first run"
+                : "Skipped until changed"}
+              {preview.sample.map((n, i) => (
+                <small className="block" key={i}>
+                  {n}
+                </small>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

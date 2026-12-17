@@ -444,7 +444,7 @@ main {
   outline: none;
 }
 .splitter[data-edge="sidebar"] {
-  right: -4px;
+  right: 0;
 }
 .splitter[data-edge="inspector"] {
   left: -4px;

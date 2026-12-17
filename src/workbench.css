@@ -1,0 +1,690 @@
+.app .side {
+  gap: 12px;
+}
+.app .side nav {
+  gap: 1px;
+  padding-inline-end: 2px;
+  overscroll-behavior: contain;
+}
+.app .side nav hr {
+  margin: 7px 10px;
+}
+.app .side nav > button {
+  min-height: clamp(31px, 4.05vh, var(--unit));
+  padding-block: 4px;
+}
+.app .side .storage .quotaLink {
+  background: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--sub);
+}
+.app .side .storage .quotaLink:hover {
+  color: var(--violet);
+}
+@media (max-height: 816px) {
+  .app .side .storage .available {
+    display: none;
+  }
+  .app .side nav hr {
+    margin: 4px 7px;
+  }
+  .app .side .storage {
+    margin-block: 0;
+  }
+  .app .side {
+    padding-block: 10px;
+    gap: 9px;
+  }
+}
+@media (max-height: 740px) {
+  .app .side .storage {
+    display: none;
+  }
+  .app .side nav > button {
+    min-height: 29px;
+  }
+  .app .side {
+    gap: 5px;
+  }
+}
+@media (max-width: 900px) {
+  .app .quick .shelfShortcut {
+    display: none;
+  }
+}
+.bench {
+  container-type: inline-size;
+  display: block;
+  overscroll-behavior: contain;
+}
+.bench > *,
+.bench .well > * {
+  min-width: 0;
+}
+.bench > :not(:last-child) {
+  margin-bottom: 16px;
+}
+.bench > h1,
+.bench > .row:first-child {
+  margin-bottom: 6px;
+}
+.bench .intro,
+.bench .well p,
+.bench .bridgeSetup ol {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.bench .intro {
+  margin-bottom: 22px;
+}
+.bench .subhead {
+  font-size: 1.08em;
+  margin-block: 24px 12px;
+}
+.bench .well {
+  background: var(--nav);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: clamp(15px, 2.2cqw, 24px);
+  min-width: 0;
+}
+.bench small,
+.linkTools small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.bench .error {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.bench b.truncate,
+.bench small.truncate {
+  display: block;
+  max-width: 100%;
+}
+.bench h1 {
+  font-size: 1.75em;
+  letter-spacing: -0.045em;
+}
+.bench h2 {
+  font-size: 1.21em;
+  letter-spacing: -0.03em;
+}
+.bench h3 {
+  font-size: 1.05em;
+  letter-spacing: -0.015em;
+}
+.bench .notice30 {
+  padding: 10px 14px;
+  background: var(--mix);
+  border-radius: 8px;
+  color: var(--sub);
+}
+.bench .formgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 18px;
+}
+.bench .formgrid label,
+.bench .field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  color: var(--sub);
+  min-width: 0;
+}
+.bench .formgrid label > *,
+.bench .field > * {
+  color: var(--ink);
+  width: 100%;
+  height: 36px;
+}
+.bench .span {
+  grid-column: 1/-1;
+}
+.bench .switchRow {
+  padding-block: 11px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bench .checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 16px;
+}
+.bench .checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+.bench .stepHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.bench .stepHeading small {
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.bench .stepIcon,
+.bench .toolGlyph {
+  --tone: var(--violet);
+  color: var(--tone);
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+}
+.bench .stepIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.bench .toolGlyph {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.bench .toolGlyph svg {
+  width: 16px;
+  height: 16px;
+}
+.bench :is(.cCapture, .cImages, .mint) {
+  --tone: var(--ok);
+}
+.bench :is(.cArchive, .amber) {
+  --tone: var(--warn);
+}
+.bench .cText {
+  --tone: #55aeef;
+}
+.bench .cPDF {
+  --tone: #ef718c;
+}
+.bench .recipes,
+.bench .rules,
+.bench .shelfGrid,
+.bench .toolLayout,
+.bench .summaryGrid,
+.bench .findings {
+  display: grid;
+  gap: 15px;
+  align-items: start;
+}
+.bench .recipes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.bench .recipes button,
+.bench .findings button {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  background: var(--nav);
+  padding: 18px;
+  border-radius: 13px;
+}
+.bench .recipes button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.bench .recipes button:hover,
+.bench .findings button:hover {
+  background: var(--raised);
+  border-color: var(--soft);
+}
+.bench .recipes b {
+  font-size: 1.1em;
+}
+.bench .recipes button > .row {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.bench .recipes button > small:last-child {
+  font-size: 0.8em;
+  font-weight: 540;
+  letter-spacing: 0.04em;
+  margin-top: auto;
+  padding-top: 10px;
+}
+.bench .exampleFlow,
+.bench .flowline {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 18px;
+}
+.bench .exampleFlow .row {
+  flex: 1;
+  min-width: 130px;
+  gap: 13px;
+}
+.bench .exampleFlow .row > svg,
+.bench .flowline > svg,
+.bench .findings button > svg:last-child {
+  color: var(--muted);
+  width: 16px;
+}
+.bench .flowline {
+  margin: 14px 0 8px;
+  overflow-wrap: anywhere;
+}
+.bench .flowEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 740px;
+  margin-inline: auto;
+}
+.bench .flowEditor > .ruleTitle {
+  font-size: 1.23em;
+  padding: 10px 15px;
+  margin-bottom: 6px;
+  background: var(--nav);
+}
+.bench .flowEditor > svg {
+  margin: auto;
+  color: var(--muted);
+  width: 18px;
+}
+.bench .flowEditor .well > small {
+  margin-block: 10px 16px;
+}
+.bench .flowEditor .between {
+  margin-top: 9px;
+}
+.bench .shelfGrid {
+  grid-template-columns: minmax(0, 1fr) minmax(255px, 34%);
+  gap: 22px;
+}
+.bench .shelfDrop {
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      transparent 75%
+    ),
+    var(--nav);
+  border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: 15px;
+  min-height: 245px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 26px 12px;
+  gap: 7px;
+}
+.bench .shelfGlyph {
+  display: grid;
+  place-items: center;
+  width: 65px;
+  height: 65px;
+  color: var(--violet);
+  border-radius: 20px;
+  background: var(--mix);
+  margin-bottom: 12px;
+  box-shadow: 0 10px 26px #0001;
+}
+.bench .shelfGlyph svg {
+  width: 34px;
+  height: 34px;
+}
+.bench .shelfDrop .row {
+  margin-top: 15px;
+  gap: 8px;
+}
+.bench .miniDrop {
+  min-height: 100px;
+  padding-block: 17px;
+}
+.bench .miniDrop .shelfGlyph {
+  display: none;
+}
+.bench .miniDrop .row {
+  margin-top: 0;
+}
+.bench .shelfRow {
+  border-bottom: 1px solid var(--line);
+  padding-block: 9px;
+  min-width: 0;
+}
+.bench .shelfItems {
+  max-height: 48vh;
+}
+.bench .delivery {
+  gap: 13px;
+}
+.bench .delivery .switchRow {
+  padding-bottom: 0;
+}
+.bench .toolLayout {
+  grid-template-columns: minmax(214px, 35%) minmax(0, 1fr);
+  gap: 23px;
+}
+.bench .toolChoices {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+}
+.bench .pickTools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  max-height: calc(100vh - 250px);
+  min-height: 160px;
+  margin-top: 10px;
+  padding-right: 6px;
+}
+.bench .pickTools button,
+.bench .legend button {
+  background: transparent;
+  border-color: transparent;
+  justify-content: start;
+  min-height: 45px;
+  padding: 5px 7px;
+  color: var(--sub);
+}
+.bench .pickTools button > svg {
+  margin-left: auto;
+  color: var(--muted);
+  width: 14px;
+}
+.bench .pickTools button:hover,
+.bench .legend button:hover {
+  background: var(--hover);
+}
+.bench .pickTools button[aria-pressed="true"],
+.bench .legend button[aria-pressed="true"] {
+  background: var(--mix);
+  color: var(--ink);
+}
+.bench .toolDetail {
+  display: grid;
+  gap: 14px;
+}
+.bench .toolDetail .stepHeading {
+  margin-bottom: 1px;
+}
+.bench .inputTray {
+  padding: 9px 12px 13px;
+  border-radius: 8px;
+  background: var(--base);
+}
+.bench .inputTray small {
+  margin-top: 3px;
+}
+.bench .readout {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  user-select: text;
+  font-size: 0.95em;
+  color: var(--sub);
+  line-height: 1.55;
+}
+.bench.floatBench {
+  padding: 13px 17px;
+}
+.bench.floatBench .shelfDrop {
+  min-height: 150px;
+  padding: 14px;
+}
+.bench.floatBench .shelfGlyph {
+  display: none;
+}
+.bench.floatBench .shelfItems {
+  max-height: 190px;
+}
+.bench .summaryGrid {
+  grid-template-columns: minmax(0, 1fr) minmax(205px, 31%);
+  align-items: stretch;
+  margin-bottom: 26px;
+}
+.bench .usageChart {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 14px;
+}
+.bench .storageRing {
+  position: relative;
+  flex: 0 1 200px;
+  min-width: 110px;
+}
+.bench .storageRing svg {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+.bench .storageRing svg circle {
+  cursor: pointer;
+}
+.bench .storageRing > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  pointer-events: none;
+  font-size: clamp(10px, 1.5cqw, 14px);
+}
+.bench .legend {
+  flex: 1;
+  max-width: 276px;
+  min-width: 143px;
+}
+.bench .legend button {
+  width: 100%;
+  min-height: 32px;
+  font-size: 0.94em;
+  padding: 3px;
+}
+.bench .legend button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.bench .legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.bench .findings {
+  align-items: stretch;
+}
+.bench .findings button {
+  gap: 12px;
+  padding: 14px;
+}
+.bench .findings button > svg:first-child {
+  color: var(--violet);
+  width: 20px;
+  height: 20px;
+}
+.bench .findings button > svg:last-child {
+  margin-left: auto;
+}
+.bench .findings h2 {
+  margin-block: 2px;
+}
+.bench .tabs30 {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--nav);
+}
+.bench .tabs30 button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  min-height: 28px;
+  padding: 4px 10px;
+}
+.bench .tabs30 button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0002;
+}
+.bench .dupHeading {
+  margin-top: 20px;
+  color: var(--violet);
+  font-size: 0.94em;
+}
+.bench .bridgeSetup {
+  padding: 34px;
+  max-width: 720px;
+}
+.bench .bridgeSetup ol {
+  list-style: decimal;
+  padding-left: 20px;
+  margin: 18px 0 24px;
+}
+.bench .bridgeSetup li {
+  padding-block: 4px;
+}
+.bench .bridgeSetup h2 {
+  margin-block: 18px 6px;
+}
+.bench .cloudArt {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  color: var(--violet);
+}
+.bench .cloudArt span:not(:nth-child(2)) {
+  background: var(--mix);
+  border-radius: 18px;
+  padding: 17px;
+}
+.linkTools .qrBox {
+  text-align: center;
+  margin: 15px auto;
+}
+.linkTools .qrBox svg {
+  margin: 8px auto;
+  background: white;
+  border-radius: 9px;
+}
+.linkTools .revisionList {
+  max-height: 160px;
+  background: var(--base);
+  padding: 10px;
+  margin-top: 10px;
+  border-radius: 9px;
+}
+@container (max-width:755px) {
+  .bench .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+  .bench .findings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bench .exampleFlow .row > svg {
+    display: none;
+  }
+  .bench .recipes {
+    gap: 8px;
+  }
+  .bench .recipes button {
+    padding: 13px;
+  }
+  .bench .shelfGrid {
+    gap: 12px;
+  }
+  .bench .toolLayout {
+    gap: 12px;
+  }
+  .bench .toolChoices select {
+    max-width: 96px;
+  }
+}
+@container (max-width:645px) {
+  .bench .shelfGrid,
+  .bench .toolLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench .toolChoices {
+    position: static;
+  }
+  .bench .pickTools {
+    max-height: 185px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bench .recipes {
+    grid-template-columns: 1fr;
+  }
+  .bench .recipes button {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+  }
+  .bench .recipes button > .row {
+    margin: 0;
+    grid-row: span 2;
+  }
+  .bench .recipes button > .row > svg,
+  .bench .recipes button > small:last-child {
+    display: none;
+  }
+  .bench .formgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench .findings button > svg {
+    display: none;
+  }
+}
+@container (max-width:425px) {
+  .bench .pickTools {
+    grid-template-columns: 1fr;
+  }
+  .bench .usageChart {
+    flex-direction: column;
+  }
+  .bench .storageRing {
+    width: 160px;
+  }
+  .bench .legend {
+    width: 100%;
+  }
+  .bench .findings {
+    grid-template-columns: 1fr;
+  }
+  .bench .flowline {
+    display: block;
+  }
+  .bench .flowline svg {
+    display: inline;
+  }
+  .bench > .row:first-child {
+    gap: 10px;
+  }
+  .bench .delivery input {
+    max-width: 100%;
+  }
+}

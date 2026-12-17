@@ -27,6 +27,11 @@ import {
   Keyboard,
   ArrowUpRight,
   LayoutGrid,
+  Layers2,
+  WandSparkles,
+  Workflow,
+  ChartPie,
+  CloudCog,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -58,6 +63,11 @@ export const icons = [
   Star,
   Layers3,
   Trash2,
+  Layers2,
+  WandSparkles,
+  Workflow,
+  ChartPie,
+  CloudCog,
   Settings,
 ];
 export function Titlebar() {
@@ -80,7 +90,11 @@ export function Titlebar() {
       <div className="brand" data-tauri-drag-region>
         <Mark />
         <span data-tauri-drag-region>
-          {floating ? "Quick Upload" : "Relay"}
+          {floating
+            ? page === "Drop Shelf"
+              ? "Drop Shelf"
+              : "Quick Upload"
+            : "Relay"}
         </span>
         {!floating && (
           <IconButton
@@ -204,6 +218,8 @@ export function Sidebar() {
         <hr />
         {pages.slice(2, 5).map(item)}
         <hr />
+        {pages.slice(9, 14).map(item)}
+        <hr />
         {pages.slice(5, 9).map(item)}
       </nav>
       <div className="bottom">
@@ -212,7 +228,9 @@ export function Sidebar() {
             <>
               <div className="row">
                 <Cloud size={16} />
-                Storage
+                <button className="quotaLink" onClick={() => go("Storage")}>
+                  Storage
+                </button>
                 {q.limit && +q.limit > 0 && (
                   <small className="usageRate">
                     {+q.usage > 0 && +q.usage / +q.limit < 0.01

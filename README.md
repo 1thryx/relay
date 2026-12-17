@@ -4,6 +4,16 @@
 
 Relay is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Relay account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
 
+## New in Relay 0.3.0
+
+See the [desktop guide](docs/DESKTOP.md) for the new workspaces, setup commands and limits.
+
+- **Drop Shelf** collects files across folders, keeps them in order and schedules uploads. The floating window shares the same shelf.
+- **File Tools** processes documents, images, archives, video and audio locally. Install the [local tools pack](docs/DESKTOP.md#local-tools-on-a-new-pc) on each new PC for these features.
+- **Automations** watches folders and routes matching files to Drive on change or on a daily schedule. No rules are enabled by default.
+- **Storage** analyzes accessible Drive files across Google accounts. **Cloud Bridge** supports other providers through separately configured rclone connections.
+- **Manage sharing** adds QR codes, Drive revision listings and file replacement with the existing link. **Spotlight** brings command search to a global shortcut.
+
 ## Work on another Windows PC
 
 Sign in to GitHub with access to this private repository. Install the [development prerequisites](#development) before running the desktop app. Choose a folder on a drive with space for the build, open PowerShell there and run the following commands.
@@ -37,7 +47,7 @@ If you have the Windows packages, install either the NSIS setup or the MSI. The 
 
 Select a file to see its preview, current access and folder path. Use the Details button at the right end of the toolbar to hide or show that panel. Resize either divider by dragging it, or focus it with Tab and use the arrow keys. Double-click or press Home to restore its default width. In narrow windows, use the filter and sort icons to open their menus.
 
-### New in Relay 0.2.0
+### Features introduced in 0.2.0
 
 - **Pinned folders**. In My Drive, open a folder and click the pin beside its name. You can also pin a folder from its file menu. Open a pin on Home or in Ctrl+K. In Quick Share click the destination in the **Upload to** row. Selecting a destination does not change link access or saved defaults. Pins are shortcuts stored locally per account. If a folder moves or changes names, re-pin it to update its path.
 - **Saved searches**. Start a name search in My Drive and click the bookmark. Open the search from Home or Ctrl+K. Only the search text is saved. The type and sort menus remain independent.

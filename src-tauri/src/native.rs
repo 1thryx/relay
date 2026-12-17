@@ -136,7 +136,32 @@ pub fn show(a: &AppHandle, label: &str) -> R<()> {
     win.unminimize().map_err(err)?;
     win.set_focus().map_err(err)
 }
+const SPOT: &str = "Ctrl+Shift+Space";
+pub fn spotlight(a: &AppHandle, on: bool) -> R<()> {
+    let shortcuts = a.global_shortcut();
+    if on {
+        if shortcuts.is_registered(SPOT) {
+            return Err("Change the current Quick Upload shortcut first.".into());
+        }
+        shortcuts
+            .on_shortcut(SPOT, |app, _, e| {
+                if e.state == ShortcutState::Pressed {
+                    let _ = show(app, "main");
+                    let _ = app.emit_to("main", "spotlight", ());
+                }
+            })
+            .map_err(|_| "Ctrl+Shift+Space is unavailable.")?;
+    } else if a.state::<App>().db.read("prefs")["spotlight"] == true
+        && shortcuts.is_registered(SPOT)
+    {
+        shortcuts.unregister(SPOT).map_err(err)?;
+    }
+    Ok(())
+}
 pub fn shortcut(a: &AppHandle, new: &str) -> R<()> {
+    if new.eq_ignore_ascii_case(SPOT) {
+        return Err("Ctrl+Shift+Space is reserved for Relay Spotlight.".into());
+    }
     if new.split('+').count() < 2 {
         return Err("Choose a shortcut with a modifier.".into());
     }

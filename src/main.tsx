@@ -4,6 +4,7 @@ import { MotionConfig, motion } from "motion/react";
 import { Upload, X } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import "./workbench.css";
 import {
   useApp,
   task,
@@ -21,6 +22,10 @@ import { shortcuts } from "./shortcuts";
 import { Titlebar, Sidebar } from "./Layout";
 import { Waiting, Notice } from "./ui";
 import Quick from "./Quick";
+const Shelf = lazy(() => import("./Shelf")),
+  Automations = lazy(() => import("./Automations")),
+  Storage = lazy(() => import("./Storage")),
+  CloudBridge = lazy(() => import("./CloudBridge"));
 const Dialogs = lazy(() => import("./Dialogs")),
   Browser = lazy(() => import("./Browser")),
   Settings = lazy(() => import("./Settings")),
@@ -54,7 +59,22 @@ function App() {
       () =>
         task(
           drive<{ storageQuota: Quota }>({ op: "about" }).then((r) => {
-            if (active === get().active) set({ quota: r.storageQuota });
+            if (active === get().active) {
+              const q = r.storageQuota;
+              set({ quota: q });
+              if (
+                !floating &&
+                q.limit &&
+                +q.limit > 0 &&
+                +q.usage / +q.limit >= 0.9 &&
+                !sessionStorage.getItem("quota:" + active)
+              ) {
+                sessionStorage.setItem("quota:" + active, "1");
+                problem(
+                  "Google storage is over 90% full. Open Storage to review your largest files.",
+                );
+              }
+            }
           }),
         ),
       500,
@@ -112,6 +132,14 @@ function App() {
               >
                 {!ready ? (
                   <Waiting />
+                ) : page === "Drop Shelf" || page === "File Tools" ? (
+                  <Shelf key={active} />
+                ) : page === "Automations" ? (
+                  <Automations key={active} />
+                ) : page === "Storage" ? (
+                  <Storage key={active} />
+                ) : page === "Cloud Bridge" ? (
+                  <CloudBridge />
                 ) : floating || page === "Quick Share" ? (
                   <Quick />
                 ) : page === "Settings" ? (
@@ -133,7 +161,15 @@ function App() {
         {dragging && page !== "Quick Share" && (
           <div className="veil drag">
             <Upload size={44} />
-            Drop to upload
+            {[
+              "Drop Shelf",
+              "File Tools",
+              "Storage",
+              "Automations",
+              "Cloud Bridge",
+            ].includes(page)
+              ? "Drop to collect"
+              : "Drop to upload"}
           </div>
         )}
         <Notice />

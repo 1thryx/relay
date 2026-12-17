@@ -14,6 +14,11 @@ export const pages = [
   "Favorites",
   "Collections",
   "Trash",
+  "Drop Shelf",
+  "File Tools",
+  "Automations",
+  "Storage",
+  "Cloud Bridge",
   "Settings",
 ] as const;
 export type Page = (typeof pages)[number];
@@ -61,6 +66,8 @@ export type Job = Entry & {
   error: string;
   remote: string;
   percent: number;
+  startAt?: number;
+  replacement?: string;
   estimate: number;
 };
 export type Quota = { usage: string; limit?: string; usageInDrive?: string };
@@ -91,6 +98,7 @@ export const defaults = {
   top: true,
   explorer: false,
   startup: false,
+  spotlight: false,
   hotkey: "Ctrl+Shift+U",
   keys: {} as Record<string, string>,
   media: {
@@ -329,6 +337,7 @@ type Action =
       cursor: string;
       cached: boolean;
     }
+  | { op: "versions"; file: string; cursor: string }
   | { op: "about" }
   | { op: "folder"; parent: string; name: string }
   | ({ file: string } & (
@@ -461,7 +470,12 @@ export async function pick(kind = "files") {
     search = get().search;
   picking = true;
   try {
-    if (kind !== "directory" && !requireUser()) return;
+    if (
+      kind !== "directory" &&
+      !["Drop Shelf", "File Tools"].includes(page) &&
+      !requireUser()
+    )
+      return;
     const paths = await call<string[]>("pick", { kind });
     if (!paths.length) return;
     if (
@@ -484,6 +498,20 @@ export async function stage(paths: string[]) {
   if (paths.some((p) => /(^|[\\/])client_secret_[^\\/]*\.json$/i.test(p))) {
     set({ pending: [], modal: "account" });
     toast("Google credentials stay local. Choose them in Connect Drive.");
+    return;
+  }
+  if (
+    [
+      "Drop Shelf",
+      "File Tools",
+      "Storage",
+      "Automations",
+      "Cloud Bridge",
+    ].includes(get().page)
+  ) {
+    if (!["Drop Shelf", "File Tools"].includes(get().page))
+      toast("Added to Drop Shelf. No files uploaded.");
+    await call("desk", { action: "add", paths });
     return;
   }
   set({ pending: paths });
@@ -625,6 +653,9 @@ export async function init() {
   if (native) {
     const win = getCurrentWindow();
     await Promise.all([
+      listen("spotlight", () => {
+        if (!floating && !get().modal) modal("palette");
+      }),
       listen("changed", () => task(reload())),
       listen<string>("problem", (e) => problem(e.payload)),
       listen<string>("copied", (e) => {

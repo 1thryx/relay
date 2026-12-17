@@ -25,6 +25,8 @@ pub struct Job {
     pub speed: u64,
     pub path: PathBuf,
     pub modified: u64,
+    pub start_at: i64,
+    pub replacement: String,
     pub original: u64,
     pub media: Val,
     pub percent: f64,
@@ -97,6 +99,9 @@ pub fn restore(db: &db::Db) -> R<HashMap<String, Job>> {
     Ok(jobs)
 }
 pub fn enqueue(s: &App, app: &AppHandle, items: Vec<Job>) -> R<()> {
+    commit(s, app, items, None)
+}
+pub fn commit(s: &App, app: &AppHandle, items: Vec<Job>, setting: Option<(String, Val)>) -> R<()> {
     if items.is_empty() {
         return Err("No files were selected.".into());
     }
@@ -106,6 +111,13 @@ pub fn enqueue(s: &App, app: &AppHandle, items: Vec<Job>) -> R<()> {
         let tx = db.transaction().map_err(err)?;
         for j in &items {
             save(&tx, j)?
+        }
+        if let Some((k, v)) = setting {
+            tx.execute(
+                "INSERT OR REPLACE INTO settings VALUES(?,?)",
+                params![k, v.to_string()],
+            )
+            .map_err(err)?;
         }
         tx.commit().map_err(err)?;
         for j in items {
@@ -174,6 +186,12 @@ pub struct Options {
     pub media: Val,
 }
 pub fn plan(s: &App, u: &str, paths: Vec<PathBuf>, o: Options) -> R<Vec<Job>> {
+    plan_inner(s, u, paths, o, false)
+}
+pub(super) fn plan_watch(s: &App, u: &str, paths: Vec<PathBuf>, o: Options) -> R<Vec<Job>> {
+    plan_inner(s, u, paths, o, true)
+}
+fn plan_inner(s: &App, u: &str, paths: Vec<PathBuf>, o: Options, watch: bool) -> R<Vec<Job>> {
     security::id(&o.parent)?;
     o.access.validate()?;
     let prefs = s.db.read("prefs");
@@ -189,14 +207,20 @@ pub fn plan(s: &App, u: &str, paths: Vec<PathBuf>, o: Options) -> R<Vec<Job>> {
         top = j.id.clone();
         items.push(j);
     }
-    let mut grants = s.allowed.lock().unwrap();
-    if paths.is_empty() || paths.iter().any(|p| !grants.contains(p)) {
-        return Err("Select files using the picker, clipboard or drop zone first.".into());
+    if paths.is_empty() {
+        return Err("Select at least one file.".into());
     }
-    for p in &paths {
-        grants.remove(p);
+    if !watch {
+        let shelf = s.shelf.lock().unwrap();
+        let grants = s.allowed.lock().unwrap();
+        if paths
+            .iter()
+            .any(|p| !grants.contains(p) && !shelf.contains(p))
+        {
+            return Err("Select files using the picker, clipboard or drop zone first.".into());
+        }
     }
-    drop(grants);
+    let selected = paths.clone();
     for root in paths {
         for entry in walkdir::WalkDir::new(&root)
             .follow_links(false)
@@ -270,6 +294,12 @@ pub fn plan(s: &App, u: &str, paths: Vec<PathBuf>, o: Options) -> R<Vec<Job>> {
         j.copy = o.copy;
         items.push(j)
     }
+    if !watch {
+        let mut grants = s.allowed.lock().unwrap();
+        for path in selected {
+            grants.remove(&path);
+        }
+    }
     Ok(items)
 }
 fn ready(j: &Job, jobs: &HashMap<String, Job>) -> Option<Result<String, String>> {
@@ -304,7 +334,7 @@ fn ready(j: &Job, jobs: &HashMap<String, Job>) -> Option<Result<String, String>>
 pub async fn schedule(app: AppHandle) {
     let s = app.state::<App>();
     loop {
-        s.wake.notified().await;
+        tokio::select! {_=s.wake.notified()=>{},_=tokio::time::sleep(Duration::from_secs(5))=>{}}
         let prefs = s.db.read("prefs");
         let mut jobs = s.jobs.lock().unwrap();
         for down in [false, true] {
@@ -316,9 +346,15 @@ pub async fn schedule(app: AppHandle) {
                 .values()
                 .filter(|j| j.download() == down && j.control.is_some())
                 .count();
+            let cutoff = now();
             let mut ids = jobs
                 .values()
-                .filter(|v| v.state == "Queued" && v.control.is_none() && v.download() == down)
+                .filter(|v| {
+                    v.state == "Queued"
+                        && v.start_at <= cutoff
+                        && v.control.is_none()
+                        && v.download() == down
+                })
                 .filter_map(|v| ready(v, &jobs).map(|parent| (v.created, v.id.clone(), parent)))
                 .collect::<Vec<_>>();
             ids.sort_by_key(|v| v.0);
@@ -479,6 +515,7 @@ mod tests {
         let dir = std::env::temp_dir().join(uuid());
         let mut j = Job::new("test", "upload", "binary.bin");
         j.state = "Uploading".into();
+        j.start_at = now() + 3600000;
         j.done = 262144;
         j.size = 1048576;
         let mut paused = Job::new("test", "download", "binary.bin");
@@ -493,6 +530,7 @@ mod tests {
             let q = restore(&d).unwrap();
             assert_eq!(q[&j.id].state, "Queued");
             assert_eq!(q[&j.id].done, 262144);
+            assert_eq!(q[&j.id].start_at, j.start_at);
             assert_eq!(q[&paused.id].state, "Paused");
         }
         std::fs::remove_dir_all(dir).unwrap();

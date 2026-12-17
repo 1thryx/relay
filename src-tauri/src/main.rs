@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod auth;
+mod automation;
 mod db;
+mod desk;
 mod download;
 mod drive;
 mod media;
@@ -35,6 +37,8 @@ struct App {
     http: reqwest::Client,
     tokens: tokio::sync::Mutex<HashMap<String, (String, i64)>>,
     jobs: Mutex<HashMap<String, Job>>,
+    shelf: Mutex<Vec<PathBuf>>,
+    automation: Mutex<()>,
     allowed: Mutex<HashSet<PathBuf>>,
     wake: tokio::sync::Notify,
     gate: tokio::sync::Mutex<tokio::time::Instant>,
@@ -121,6 +125,9 @@ async fn preferences(
                 "explorer" | "startup" => {
                     native::registry(key, value.as_bool().ok_or("Expected a switch.")?)?
                 }
+                "spotlight" => {
+                    native::spotlight(&app, value == true)?;
+                }
                 "hotkey" => {
                     native::shortcut(&app, value.as_str().ok_or("Expected a shortcut.")?)?;
                     s.db.write("warning", Val::Null)?
@@ -184,11 +191,16 @@ async fn upload_files(
     uid: String,
     paths: Vec<PathBuf>,
     options: queue::Options,
+    start_at: Option<i64>,
 ) -> R<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.state::<App>();
         s.validate(&uid)?;
-        let jobs = queue::plan(&s, &uid, paths, options)?;
+        let mut jobs = queue::plan(&s, &uid, paths, options)?;
+        for job in &mut jobs {
+            job.start_at = start_at.unwrap_or(0).max(0);
+        }
+        s.validate(&uid)?;
         queue::enqueue(&s, &app, jobs)
     })
     .await
@@ -308,6 +320,8 @@ fn main() {
                 db,
                 http,
                 jobs: Mutex::new(jobs),
+                shelf: Mutex::default(),
+                automation: Mutex::default(),
                 allowed: Mutex::default(),
                 tokens: Default::default(),
                 wake: Default::default(),
@@ -326,10 +340,14 @@ fn main() {
                     .unwrap_or("Ctrl+Shift+U"),
             )
             .err();
+            let warning = warning.or_else(|| {
+                native::spotlight(handle, s.db.read("prefs")["spotlight"] == true).err()
+            });
             let _ = s.db.write("warning", json!(warning));
             if let Err(e) = native::incoming(handle, std::env::args().collect()) {
                 let _ = s.db.write("warning", json!(e));
             }
+            tauri::async_runtime::spawn(automation::run(handle.clone()));
             tauri::async_runtime::spawn(queue::schedule(handle.clone()));
             s.wake.notify_one();
             Ok(())
@@ -337,6 +355,12 @@ fn main() {
         .on_window_event(native::window)
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            automation::workflows,
+            desk::desk,
+            desk::tool,
+            desk::replace_file,
+            desk::index_drive,
+            desk::cloud,
             auth::recent_client,
             account,
             command,

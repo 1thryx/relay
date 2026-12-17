@@ -1,0 +1,409 @@
+use crate::*;
+use chrono::Timelike;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{os::windows::fs::MetadataExt, path::Path};
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Rule {
+    id: String,
+    title: String,
+    source: PathBuf,
+    parent: String,
+    destination: String,
+    extensions: String,
+    contains: String,
+    minimum: u64,
+    recurse: bool,
+    optimize: bool,
+    public: bool,
+    copy: bool,
+    group: bool,
+    daily: String,
+    enabled: bool,
+    count: u64,
+    last: i64,
+    warning: String,
+    day: String,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    seen: HashMap<String, String>,
+}
+fn key(uid: &str) -> String {
+    format!("watch:{uid}")
+}
+fn read(s: &App, uid: &str) -> R<Vec<Rule>> {
+    let v = s.db.read(&key(uid));
+    if v.is_null() {
+        return Ok(vec![]);
+    }
+    serde_json::from_value(v).map_err(err)
+}
+fn visible(rules: &[Rule]) -> Val {
+    let mut v = json!(rules);
+    for r in v.as_array_mut().unwrap() {
+        r.as_object_mut().unwrap().remove("seen");
+    }
+    v
+}
+pub fn regular(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & 1024 == 0)
+}
+fn selected(r: &Rule, p: &Path, size: u64) -> bool {
+    let name = p
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let ext = p
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    if name.starts_with(['.', '~'])
+        || name.starts_with("client_secret")
+        || name.starts_with("credentials")
+        || name.contains("secret_key")
+        || name == "desktop.ini"
+        || name == "thumbs.db"
+        || matches!(
+            ext.as_str(),
+            "tmp"
+                | "part"
+                | "partial"
+                | "download"
+                | "crdownload"
+                | "pem"
+                | "pfx"
+                | "key"
+                | "p12"
+                | "sqlite"
+                | "db"
+                | "env"
+        )
+    {
+        return false;
+    }
+    size >= r.minimum.saturating_mul(1_048_576)
+        && name.contains(&r.contains.to_lowercase())
+        && (r.extensions.trim().is_empty()
+            || r.extensions
+                .split(',')
+                .any(|x| x.trim().trim_start_matches('.').eq_ignore_ascii_case(&ext)))
+}
+type Scan = HashMap<String, (PathBuf, String)>;
+fn scan(r: &Rule) -> R<Scan> {
+    if !r.source.is_dir() || r.source.parent().is_none() || !regular(&r.source) {
+        return Err("Choose an available local folder, excluding drive roots and links.".into());
+    }
+    let mut files = HashMap::new();
+    for entry in walkdir::WalkDir::new(&r.source)
+        .follow_root_links(false)
+        .follow_links(false)
+        .max_depth(if r.recurse { 32 } else { 1 })
+        .into_iter()
+        .filter_entry(|e| {
+            e.depth() == 0
+                || (!e.file_name().to_string_lossy().starts_with('.')
+                    && std::fs::symlink_metadata(e.path())
+                        .is_ok_and(|m| m.file_attributes() & (1024 | 2 | 4) == 0))
+        })
+    {
+        let entry = entry.map_err(|_| "Can't read this folder. Check access and try again.")?;
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let p = entry.path();
+        let meta = entry.metadata().map_err(err)?;
+        if !selected(r, p, meta.len()) {
+            continue;
+        }
+        let hash = base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            Sha256::digest(p.to_string_lossy().as_bytes()),
+        );
+        let stamp = format!("{}:{}", queue::stamp(p)?, meta.len());
+        files.insert(hash, (p.to_owned(), stamp));
+        if files.len() > 10000 {
+            return Err("Narrow the rule to 10,000 matching files or fewer.".into());
+        }
+    }
+    Ok(files)
+}
+fn due(r: &Rule, now: chrono::DateTime<chrono::Local>) -> bool {
+    if r.daily.is_empty() {
+        return true;
+    }
+    let time = format!("{:02}:{:02}", now.hour(), now.minute());
+    r.day != now.date_naive().to_string() && time >= r.daily
+}
+#[tauri::command]
+pub async fn workflows(app: AppHandle, uid: String, action: String, input: Val) -> R<Val> {
+    tauri::async_runtime::spawn_blocking(move || update_rules(&app, &uid, &action, input))
+        .await
+        .map_err(err)?
+}
+fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> {
+    let s = app.state::<App>();
+    s.validate(&uid)?;
+    let mut candidate = None;
+    if action == "create" || action == "preview" {
+        let mut r: Rule = serde_json::from_value(input.clone()).map_err(err)?;
+        if !s.allowed.lock().unwrap().contains(&r.source) {
+            return Err("Select a folder with Browse first.".into());
+        }
+        security::id(&r.parent)?;
+        if r.title.trim().is_empty() || r.title.len() > 100 {
+            return Err("Enter a name for this automation.".into());
+        }
+        if !r.daily.is_empty()
+            && (r.daily.len() != 5 || chrono::NaiveTime::parse_from_str(&r.daily, "%H:%M").is_err())
+        {
+            return Err("Choose a valid time.".into());
+        }
+        let dir = r.source.canonicalize().map_err(err)?;
+        if dir.starts_with(s.dir.canonicalize().map_err(err)?)
+            || s.dir.canonicalize().map_err(err)?.starts_with(&dir)
+            || r.source.to_string_lossy().starts_with(r"\\")
+        {
+            return Err("Choose a dedicated local folder outside Relay’s profile.".into());
+        }
+        if !regular(&r.source) {
+            return Err("Choose the actual folder, not a shortcut.".into());
+        }
+        r.source = dir;
+        let matches = scan(&r)?;
+        if action == "preview" {
+            return Ok(
+                json!({"count":matches.len(),"sample":matches.values().take(4).map(|(p,_)|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>()}),
+            );
+        }
+        r.id = uuid();
+        r.enabled = true;
+        r.count = 0;
+        r.last = 0;
+        r.day.clear();
+        r.warning.clear();
+        r.seen.clear();
+        if input["include"] != true {
+            // Hash the canonical paths used by future scans.
+            r.seen = matches.into_iter().map(|(k, (_, v))| (k, v)).collect()
+        }
+        candidate = Some(r);
+    }
+    let _lock = s.automation.lock().unwrap();
+    s.validate(&uid)?;
+    let mut rules = read(&s, &uid)?;
+    match action {
+        "list" => return Ok(visible(&rules)),
+        "create" => rules.push(candidate.unwrap()),
+        "pause" | "resume" | "delete" => {
+            let i = rules
+                .iter()
+                .position(|r| input["id"] == r.id)
+                .ok_or("Rule no longer available.")?;
+            if action == "delete" {
+                rules.remove(i);
+            } else {
+                rules[i].enabled = action == "resume";
+            }
+        }
+        _ => return Err("Unknown action.".into()),
+    }
+    s.db.write(&key(&uid), json!(rules))?;
+    Ok(visible(&rules))
+}
+fn stable(r: &Rule, current: &Scan, prior: &Scan) -> Vec<String> {
+    let mut ready = current
+        .iter()
+        .filter(|(k, (_, stamp))| {
+            r.seen.get(*k) != Some(stamp) && prior.get(*k).is_some_and(|(_, v)| v == stamp)
+        })
+        .map(|(k, _)| k.clone())
+        .collect::<Vec<_>>();
+    ready.sort();
+    ready
+}
+fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
+    let s = app.state::<App>();
+    let user = s.db.read("active");
+    let Some(uid) = user.as_str().filter(|x| !x.is_empty()) else {
+        previous.clear();
+        return Ok(());
+    };
+    let rules = read(&s, uid)?;
+    let now_local = chrono::Local::now();
+    previous.retain(|id, _| {
+        rules
+            .iter()
+            .any(|r| r.id == *id && r.enabled && due(r, now_local))
+    });
+    for rule in rules.iter().filter(|r| r.enabled && due(r, now_local)) {
+        let snapshot = scan(rule);
+        let _guard = s.automation.lock().unwrap();
+        s.validate(uid)?;
+        let mut all = read(&s, uid)?;
+        let Some(r) = all.iter_mut().find(|r| r.id == rule.id && r.enabled) else {
+            continue;
+        };
+        let old = (r.warning.clone(), r.day.clone(), r.seen.len());
+        let mut jobs = vec![];
+        let result = (|| -> R<()> {
+            let current = snapshot?;
+            let prior = previous.insert(r.id.clone(), current.clone());
+            let Some(prior) = prior else { return Ok(()) };
+            r.seen.retain(|k, _| current.contains_key(k));
+            let mut ready = stable(r, &current, &prior);
+            let complete = ready.len() <= 100
+                && current.iter().all(|(key, (_, stamp))| {
+                    r.seen.get(key) == Some(stamp)
+                        || prior.get(key).is_some_and(|(_, v)| v == stamp)
+                });
+            ready.truncate(100);
+            if !ready.is_empty() {
+                let paths = ready
+                    .iter()
+                    .map(|k| current[k].0.clone())
+                    .collect::<Vec<_>>();
+                let opts = queue::Options {
+                    parent: r.parent.clone(),
+                    group: if r.group {
+                        format!("{} {}", r.title, now_local.format("%Y-%m-%d %H-%M-%S"))
+                    } else {
+                        String::new()
+                    },
+                    copy: r.copy,
+                    access: drive::Access {
+                        role: if r.public { "reader" } else { "private" }.into(),
+                        emails: vec![],
+                    },
+                    media: if r.optimize {
+                        json!({"enabled":true,"image":"webp","quality":82,"width":1920,"video":true,"strip":true})
+                    } else {
+                        Val::Null
+                    },
+                };
+                if paths.iter().any(|p| {
+                    !p.is_file()
+                        || !regular(p)
+                        || !p.canonicalize().is_ok_and(|d| d.starts_with(&r.source))
+                }) {
+                    return Err("A file changed while scanning. Retrying.".into());
+                }
+                jobs = queue::plan_watch(&s, uid, paths, opts)?;
+                if jobs.iter().filter(|j| j.kind == "upload").count() != ready.len() {
+                    return Err("Folder changed. Retrying.".into());
+                }
+                for k in ready.iter() {
+                    r.seen.insert(k.clone(), current[k].1.clone());
+                }
+                r.count += ready.len() as u64;
+                r.last = now();
+            }
+            if !r.daily.is_empty() && complete {
+                r.day = now_local.date_naive().to_string()
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            jobs.clear();
+            previous.remove(&rule.id);
+        }
+        r.warning = result.err().unwrap_or_default();
+        if !jobs.is_empty() {
+            s.validate(uid)?;
+            queue::commit(&s, app, jobs, Some((key(uid), json!(all))))?;
+        } else if old != (r.warning.clone(), r.day.clone(), r.seen.len()) {
+            s.db.write(&key(uid), json!(all))?
+        }
+    }
+    Ok(())
+}
+pub async fn run(app: AppHandle) {
+    let mut previous = HashMap::new();
+    loop {
+        let a = app.clone();
+        previous = tauri::async_runtime::spawn_blocking(move || {
+            if poll(&a, &mut previous).is_err() {
+                previous.clear()
+            }
+            previous
+        })
+        .await
+        .unwrap_or_default();
+        tokio::time::sleep(Duration::from_secs(12)).await;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn daily_only_runs_once_after_the_selected_time() {
+        let clock = chrono::Local::now();
+        let mut rule = Rule {
+            daily: "00:00".into(),
+            ..Default::default()
+        };
+        assert!(due(&rule, clock));
+        rule.day = clock.date_naive().to_string();
+        assert!(!due(&rule, clock));
+    }
+    #[test]
+    fn scans_only_regular_matching_files() {
+        let source = std::env::temp_dir().join(uuid());
+        let nested = source.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let mut r = Rule {
+            source: source.clone(),
+            extensions: "txt, json".into(),
+            ..Default::default()
+        };
+        for path in [
+            source.join("a.txt"),
+            source.join("client_secret_123.json"),
+            source.join("other.png"),
+            nested.join("b.txt"),
+        ] {
+            std::fs::write(path, b"sample").unwrap()
+        }
+        assert_eq!(scan(&r).unwrap().len(), 1);
+        r.recurse = true;
+        assert_eq!(scan(&r).unwrap().len(), 2);
+        std::fs::remove_dir_all(source).unwrap()
+    }
+    #[test]
+    fn filters_and_protects_secrets() {
+        let r = Rule {
+            contains: "cut".into(),
+            extensions: ".mp4, MOV".into(),
+            minimum: 1,
+            ..Default::default()
+        };
+        assert!(selected(&r, Path::new("Cut.MOV"), 1 << 20));
+        assert!(!selected(&r, Path::new("Cut.mov"), 100));
+        assert!(!selected(
+            &Rule::default(),
+            Path::new("client_secret_x.json"),
+            200
+        ));
+        assert!(!selected(
+            &Rule::default(),
+            Path::new("new.crdownload"),
+            200
+        ));
+    }
+    #[test]
+    fn requires_two_stable_scans_and_skips_known() {
+        let mut r = Rule::default();
+        let mut scan = Scan::new();
+        scan.insert("a".into(), ("x".into(), "start".into()));
+        assert!(stable(&r, &scan, &Scan::new()).is_empty());
+        assert_eq!(stable(&r, &scan, &scan).len(), 1);
+        r.seen.insert("a".into(), "start".into());
+        assert!(stable(&r, &scan, &scan).is_empty());
+        let old = scan.clone();
+        scan.get_mut("a").unwrap().1 = "changed".into();
+        assert!(stable(&r, &scan, &old).is_empty());
+        assert_eq!(stable(&r, &scan, &scan).len(), 1);
+    }
+}

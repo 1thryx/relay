@@ -355,6 +355,7 @@ pub async fn token(s: &App, uid: &str) -> R<String> {
 }
 pub async fn disconnect(s: &App, uid: &str) -> R<()> {
     let mut tokens = s.tokens.lock().await;
+    let _guard = s.automation.lock().unwrap();
     if s.jobs
         .lock()
         .unwrap()
@@ -363,6 +364,7 @@ pub async fn disconnect(s: &App, uid: &str) -> R<()> {
     {
         return Err("Cancel pending transfers before disconnecting.".into());
     }
+    s.db.write(&format!("watch:{uid}"), json!([]))?;
     vault::remove(&format!("oauth/{uid}"))?;
     tokens.remove(uid);
     s.db.conn()

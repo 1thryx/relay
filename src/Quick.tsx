@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   cmd,
+  go,
   modal,
   task,
   pick,
@@ -182,20 +183,35 @@ export default function Quick() {
       {!floating ? (
         <div className="row between pagehead">
           <h1>Quick Share</h1>
-          <button
-            className="subtle popout"
-            onClick={() => task(cmd("quick"))}
-            title={"Open floating uploader · " + settings.hotkey}
-          >
-            <PictureInPicture2 size={16} />
-            Floating window<kbd>{settings.hotkey.replaceAll("+", " + ")}</kbd>
-          </button>
+          <div className="row">
+            <button
+              className="subtle shelfShortcut"
+              onClick={() => go("Drop Shelf")}
+            >
+              <PanelsTopLeft />
+              Drop Shelf
+            </button>
+            <button
+              className="subtle popout"
+              onClick={() => task(cmd("quick"))}
+              title={"Open floating uploader · " + settings.hotkey}
+            >
+              <PictureInPicture2 size={16} />
+              Floating window<kbd>{settings.hotkey.replaceAll("+", " + ")}</kbd>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="row between">
-          <button className="subtle truncate" onClick={() => modal("account")}>
+          <button
+            className="subtle truncate min-w-0"
+            onClick={() => modal("account")}
+          >
             <DriveLogo size={16} />
             {current?.email || "Connect Google Drive"}
+          </button>
+          <button className="subtle" onClick={() => go("Drop Shelf")}>
+            <PanelsTopLeft /> Shelf
           </button>
           <IconButton
             icon={Pin}

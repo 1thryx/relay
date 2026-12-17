@@ -1,5 +1,19 @@
 # Release checks and limitations
 
+## 0.3.0 desktop release
+
+Windows x64 private test build. The app and packages are unsigned.
+
+- 18 Node tests and 21 Rust tests passed, including duplicate grouping, account-isolated folder totals, cycle handling, daily scheduling, stable file scans, sensitive filename filtering and restoration of delayed jobs.
+- The local tool suite uses disposable generated fixtures. It checks PDF and encrypted ZIP round trips, incorrect passwords, archive path rejection, 7z, OCR, image conversion, background removal, semantic ranking, image labels, video, audio and subtitle output. Subtitle testing verifies the SRT pipeline using a tone. Speech accuracy is unmeasured.
+- The renderer was checked with synthetic account metadata across 31 desktop and floating window layouts. This included the automation editor, storage visualization, tool list and delivery options.
+- The installed 0.3.0 executable opened through the existing profile and displayed the saved account. Read-only checks loaded a real test file's QR code and 172-byte revision, confirmed owner-only access, and displayed a limited-scope storage scan. Local selection, the shelf, and the installed SHA-256 worker produced the known digest for the test input. No test file content or account identifiers are included in Git.
+- Both Windows packages built. NSIS payload length and CRC matched. The MSI loader matched the installed loader, and the extracted executable differed from the raw build only by the three-byte Tauri bundle marker. The GNU linker again warned about multiple non-default manifests. The executable launched on the development PC. A clean-machine install and uninstall are still unverified.
+- Additional providers were tested with fixture configuration only. Real cross-provider copies, unattended public sharing, duplicate trash, live file replacement, RAR variants and capture of the user’s screen were not exercised. Release testing does not modify the user’s remote files.
+- Run the local tools suite with the Python interpreter installed by the [desktop guide](DESKTOP.md) and the script at tests/tools_test.py. The full set needs the AI and speech packs and FFmpeg.
+
+## 0.2.0 archive
+
 Relay 0.2.0 is an unsigned Windows x64 build for private testing.
 
 - 16 Rust tests passed, including window placement on high-DPI monitors and recovery from minimized coordinates.

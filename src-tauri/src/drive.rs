@@ -153,6 +153,10 @@ pub async fn grant(s: &App, u: &str, f: &str, a: &Access) -> R<()> {
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Action {
     About,
+    Versions {
+        file: String,
+        cursor: String,
+    },
     Get {
         file: String,
     },
@@ -219,6 +223,11 @@ pub async fn action(s: &App, u: &str, a: Action) -> R<Val> {
     use Action::*;
     let file_path = |f: &str| -> R<String> { Ok(format!("files/{}", id(f)?)) };
     let (file,body)=match a{
+    Versions{file,cursor}=>{
+     let mut req=req(s,u,Method::GET,&format!("files/{}/revisions",id(&file)?)).await?.query(&[("fields","nextPageToken,revisions(id,modifiedTime,size,originalFilename,keepForever)"),("pageSize","200")]);
+     if !cursor.is_empty(){req=req.query(&[("pageToken",cursor)])}
+     return api(req).await
+    },
     About=>return api(s.http.get(format!("{API}/about?fields=user,storageQuota")).bearer_auth(auth::token(s,u).await?)).await,
     Get{file}=>return get(s,u,&file).await,
     Folder{parent,name}=>return folder(s,u,&parent,&name).await,

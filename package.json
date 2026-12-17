@@ -1,7 +1,7 @@
 {
   "name": "relay-drive",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,25 +12,26 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5",
-    "@tauri-apps/api": "^2.10.0",
     "@tanstack/react-virtual": "^3",
+    "@tauri-apps/api": "^2.10.0",
+    "highlight.js": "^11.11.1",
     "lucide-react": "^0.577.0",
     "motion": "^12",
+    "pdfjs-dist": "^5.6.205",
+    "qrcode.react": "^4.2.0",
     "react": "^19",
     "react-dom": "^19",
-    "zustand": "^5",
-    "highlight.js": "^11.11.1",
-    "pdfjs-dist": "^5.6.205"
+    "zustand": "^5"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.10.0",
     "@tailwindcss/vite": "^4",
+    "@tauri-apps/cli": "^2.10.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
-    "typescript": "^5.9",
+    "prettier": "^3.7.0",
     "tailwindcss": "^4",
-    "vite": "^7.3.1",
-    "prettier": "^3.7.0"
+    "typescript": "^5.9",
+    "vite": "^7.3.1"
   }
 }

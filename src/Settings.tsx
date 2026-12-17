@@ -95,6 +95,8 @@ export default function Settings() {
       ["Ctrl+V", "Escape", "Tab", "Alt+F4"].includes(key)
     )
       return toast("This shortcut is already in use.", true);
+    if (key === "Ctrl+Shift+Space")
+      return toast("Reserved for Relay Spotlight.", true);
     if (action === "Quick Upload") pref({ hotkey: key });
     else pref({ keys: { ...p.keys, [action]: key } });
   }
@@ -126,6 +128,11 @@ export default function Settings() {
                 "Background transfers",
                 "background",
                 "Closing the main window keeps Relay in the system tray. Quit from the tray to exit.",
+              )}
+              {toggle(
+                "Relay Spotlight",
+                "spotlight",
+                "Press Ctrl+Shift+Space from another app to search Drive and run commands.",
               )}
               {toggle("Keep Quick Upload on top", "top")}
               {select("Default view", "view", ["List", "Compact", "Grid"])}
@@ -411,7 +418,7 @@ export default function Settings() {
               <div className="row">
                 <Mark />
                 <h2>Relay</h2>
-                <small>0.2.0</small>
+                <small>0.3.0</small>
               </div>
               <p>Your cloud. Without the friction.</p>
               <p>Upload. Organize. Share.</p>

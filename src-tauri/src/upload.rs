@@ -20,10 +20,32 @@ fn offset(range: Option<&str>, total: u64) -> R<u64> {
         .ok_or("Invalid upload offset from Drive.".into())
 }
 async fn start(s: &App, j: &Job, parent: &str, mime: &str) -> R<String> {
-    let r=s.http.post("https://www.googleapis.com/upload/drive/v3/files").bearer_auth(auth::token(s,&j.owner).await?)
- .query(&[("uploadType","resumable"),("supportsAllDrives","true"),("fields",FIELDS)])
- .header("X-Upload-Content-Type",mime).header("X-Upload-Content-Length",j.size)
- .json(&json!({"name":j.name,"parents":[security::id(parent)?],"appProperties":{"relayJob":j.id}})).send().await.map_err(network)?;
+    let endpoint = "https://www.googleapis.com/upload/drive/v3/files";
+    let (req, meta) = if j.replacement.is_empty() {
+        (
+            s.http.post(endpoint),
+            json!({"name":j.name,"parents":[security::id(parent)?],"appProperties":{"relayJob":j.id}}),
+        )
+    } else {
+        (
+            s.http
+                .patch(format!("{endpoint}/{}", security::id(&j.replacement)?)),
+            json!({"appProperties":{"relayJob":j.id}}),
+        )
+    };
+    let r = req
+        .bearer_auth(auth::token(s, &j.owner).await?)
+        .query(&[
+            ("uploadType", "resumable"),
+            ("supportsAllDrives", "true"),
+            ("fields", FIELDS),
+        ])
+        .header("X-Upload-Content-Type", mime)
+        .header("X-Upload-Content-Length", j.size)
+        .json(&meta)
+        .send()
+        .await
+        .map_err(network)?;
     let r = check(r).await?;
     Ok(security::session(
         r.headers()
@@ -156,6 +178,9 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job, parent: &str) -> R<()> {
     }
 }
 fn accepted(s: &App, a: &AppHandle, j: &mut Job, file: &Val) -> R<()> {
+    if !j.replacement.is_empty() && file["id"] != j.replacement {
+        return Err("Unexpected replacement file ID.".into());
+    }
     j.remote = file["id"]
         .as_str()
         .ok_or("Drive did not confirm an uploaded file.")?

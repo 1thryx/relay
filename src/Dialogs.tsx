@@ -60,6 +60,7 @@ import { bindings } from "./shortcuts";
 import { themes } from "./themes";
 import { icons } from "./Layout";
 const BatchRename = lazy(() => import("./BatchRename"));
+const LinkTools = lazy(() => import("./LinkTools"));
 const Preview = lazy(() => import("./Preview"));
 function PaletteDialog() {
   const { selected, accounts, active } = useApp();
@@ -152,7 +153,7 @@ function PaletteDialog() {
     }
   }
   return (
-    <Dialog title="Commands">
+    <Dialog title="Relay Spotlight">
       <input
         data-focus
         placeholder="Search Drive or type a command"
@@ -367,6 +368,11 @@ function Share() {
               Copy link
             </button>
           </div>
+          {f.webViewLink && (
+            <Suspense>
+              <LinkTools file={f} />
+            </Suspense>
+          )}
           <div className="permissions">
             {perms.map((p) => (
               <div className="row" key={p.id}>

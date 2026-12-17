@@ -35,3 +35,13 @@ token*.json
 *.7z
 .DS_Store
 Thumbs.db
+
+# Local tool data, models and provider configuration
+__pycache__/
+*.pyc
+*.onnx
+ggml-*.bin
+rclone.conf*
+workshop/
+pack-downloads/
+.venv/
