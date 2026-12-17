@@ -92,12 +92,12 @@ export function AccountList({ add }: { add: () => void }) {
               checked={startup}
               onChange={(e) => prefer(e.target.checked)}
             />
-            Use this account when Relay starts
+            Use this account when Rivlea starts
           </label>
           <small>
             {startup
-              ? "Also used if Explorer starts Relay. Check this account’s default sharing settings."
-              : "Without a default, Relay opens the last active account."}
+              ? "Also used if Explorer starts Rivlea. Check this account’s default sharing settings."
+              : "Without a default, Rivlea opens the last active account."}
           </small>
           <button
             className="primary"
@@ -140,7 +140,7 @@ export function AccountList({ add }: { add: () => void }) {
           </div>
           <small>
             {busy
-              ? "Waiting for Relay or Google…"
+              ? "Waiting for Rivlea or Google…"
               : "Reconnect using the same Google account and access level."}
           </small>
         </>
@@ -209,7 +209,7 @@ export function AccountList({ add }: { add: () => void }) {
                               : "") +
                             " · "
                           : ""}
-                        {a.full ? "Full Drive" : "Relay files only"}
+                        {a.full ? "Full Drive" : "Rivlea files only"}
                       </small>
                     </span>
                   </button>

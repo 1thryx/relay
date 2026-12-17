@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 • Rivlea
+
+- Renamed Relay to Rivlea in the workspace, system tray, menus and new Windows packages. Preserved the application identifier, profile, credential names and saved preferences.
+- Removed the bottom status strip. The task button reports active work and the Storage navigation item shows quota usage.
+- Reduced the height of Quick Share and adapted its actions to the available width. Fixed the collapsed account avatar, space for the email address, floating window title and capture controls covering content.
+- Expanded layout checks to cover long destinations, large text, collapsed and expanded navigation and the floating uploader.
+
 ## 0.5.0 • Windows desktop preview
 
 - Added the account chooser, local account names and colors, startup preference, reconnect identity check and account-specific command palette entries. Switching clears the old selection and reloads Drive defaults.

@@ -121,7 +121,7 @@ pub fn show(a: &AppHandle, label: &str) -> R<()> {
     } else if label == "quick" {
         let top = a.state::<App>().db.read("prefs")["top"] != false;
         WebviewWindowBuilder::new(a, "quick", WebviewUrl::App("index.html?quick".into()))
-            .title("Relay Quick Upload")
+            .title("Rivlea Quick Upload")
             .inner_size(414., 510.)
             .min_inner_size(380., 470.)
             .decorations(false)
@@ -130,7 +130,7 @@ pub fn show(a: &AppHandle, label: &str) -> R<()> {
             .build()
             .map_err(err)?
     } else {
-        return Err("Relay window unavailable.".into());
+        return Err("Rivlea window unavailable.".into());
     };
     win.show().map_err(err)?;
     win.unminimize().map_err(err)?;
@@ -160,7 +160,7 @@ pub fn spotlight(a: &AppHandle, on: bool) -> R<()> {
 }
 pub fn shortcut(a: &AppHandle, new: &str) -> R<()> {
     if new.eq_ignore_ascii_case(SPOT) {
-        return Err("Ctrl+Shift+Space is reserved for Relay Spotlight.".into());
+        return Err("Ctrl+Shift+Space is reserved for Rivlea Spotlight.".into());
     }
     if new.split('+').count() < 2 {
         return Err("Choose a shortcut with a modifier.".into());
@@ -205,7 +205,7 @@ pub fn registry(setting: &str, on: bool) -> R<()> {
             let k = format!(r"Software\Classes\{ty}\shell\RelayUpload");
             if on {
                 let (key, _) = root.create_subkey(&k).map_err(err)?;
-                key.set_value("", &"Upload and share with Relay")
+                key.set_value("", &"Upload and share with Rivlea")
                     .map_err(err)?;
                 key.set_value("Icon", &path).map_err(err)?;
                 key.create_subkey("command")
@@ -251,13 +251,13 @@ pub fn incoming(a: &AppHandle, args: Vec<String>) -> R<()> {
     Ok(())
 }
 pub fn tray(a: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(a, "open", "Open Relay", true, None::<&str>)?;
+    let open = MenuItem::with_id(a, "open", "Open Rivlea", true, None::<&str>)?;
     let quick = MenuItem::with_id(a, "quick", "Quick Upload", true, None::<&str>)?;
-    let quit = MenuItem::with_id(a, "quit", "Quit Relay", true, None::<&str>)?;
+    let quit = MenuItem::with_id(a, "quit", "Quit Rivlea", true, None::<&str>)?;
     let menu = Menu::with_items(a, &[&open, &quick, &quit])?;
     TrayIconBuilder::new()
         .icon(a.default_window_icon().unwrap().clone())
-        .tooltip("Relay")
+        .tooltip("Rivlea")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id.as_ref() {

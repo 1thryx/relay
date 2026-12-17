@@ -7,9 +7,9 @@ See [workspace instructions](WORKSPACE-GUIDE.md) for the shelf manager, annotati
 Press **Ctrl+Shift+U** from another app, then choose **Shelf**. The main window and floating uploader share the active named shelf. Add a few files from Explorer, paste a screenshot with Ctrl+V, and use the arrows to put them in order. **Clear shelf** leaves originals alone. The shelf survives restarts.
 
 - **Send now** by leaving the start time blank. The account’s upload optimization settings apply.
-- **Schedule delivery** by choosing a future local time. Keep the original files available and unchanged. The queue persists across restarts. If the PC is off at the start time, the queue becomes eligible when Relay runs again.
+- **Schedule delivery** by choosing a future local time. Keep the original files available and unchanged. The queue persists across restarts. If the PC is off at the start time, the queue becomes eligible when Rivlea runs again.
 - **Get one link** by typing a new folder name in **One link for the batch**. Leave the name blank to upload separately. The default adds no permissions. A shared destination can still give other people access.
-- **Reuse a link** from Recent upload links. This history comes from completed transfers. Relay only reads your system clipboard when you paste.
+- **Reuse a link** from Recent upload links. This history comes from completed transfers. Rivlea only reads your system clipboard when you paste.
 
 Pin a Drive folder to make it available as a destination. To upload from the Explorer context menu, enable the Explorer integration in Settings and review the account defaults before using it.
 
@@ -23,7 +23,7 @@ Open **Automations → Video delivery**. Choose a dedicated local exports folder
 4. Choose whether to create a separate dated folder per batch. Confirm the account, destination and access before enabling.
 5. Check Uploads for progress or retries. Pause or delete the rule to stop future scans. Cancel any already queued work separately.
 
-Relay polls about every 12 seconds while running with the rule’s account active. It waits for consecutive matching size and modification-time readings. Hidden and system entries, links, temporary downloads and several credential patterns are skipped. A scan supports up to 10,000 matching files and 32 levels, in batches of up to 100 files. Use dedicated folders without secrets. Filter rules cannot detect all sensitive information.
+Rivlea polls about every 12 seconds while running with the rule’s account active. It waits for consecutive matching size and modification-time readings. Hidden and system entries, links, temporary downloads and several credential patterns are skipped. A scan supports up to 10,000 matching files and 32 levels, in batches of up to 100 files. Use dedicated folders without secrets. Filter rules cannot detect all sensitive information.
 
 This is one-way delivery. Each changed file makes a new upload. Subfolder inputs go into a single destination per batch. Local deletions never propagate to Drive. A completed scan records what it queued, so retry a failed transfer in Uploads. Disconnecting an account removes its rules.
 
@@ -56,16 +56,16 @@ Search models run locally and work best with English descriptions. Relative scor
 
 **Storage** groups accessible owned files by type. Select a category, review folder totals, or switch to **All Google accounts** and filter the results by name. Totals include only files visible under the account’s granted scope. They can differ from Google’s quota. The app warns at 90% usage. The 90-day inactivity estimate uses available modification and last-viewed dates.
 
-Duplicate groups require matching sizes and Drive MD5 values. Potential savings count extra copies. Review the active account’s copy individually before moving it to Trash. Relay checks the active file and one surviving match again first. A removed file’s links can stop working. Use Drive Trash to recover a file.
+Duplicate groups require matching sizes and Drive MD5 values. Potential savings count extra copies. Review the active account’s copy individually before moving it to Trash. Rivlea checks the active file and one surviving match again first. A removed file’s links can stop working. Use Drive Trash to recover a file.
 
 In **Manage sharing**, choose **QR code** to display a scannable link without changing access. **Versions** lists [Drive revisions](https://developers.google.com/workspace/drive/api/reference/rest/v3/revisions/list) for regular files. **Replace file** accepts one nonempty file with the same extension and [updates the original file](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update). Review existing viewers before confirming replacement. Google-native documents and folders are excluded.
 
-Turn on **Relay Spotlight** in **Settings → General** for Ctrl+Shift+Space. Use Ctrl+K inside Relay. Search for a Drive file, open a pinned folder, run a command or change pages.
+Turn on **Rivlea Spotlight** in **Settings → General** for Ctrl+Shift+Space. Use Ctrl+K inside Rivlea. Search for a Drive file, open a pinned folder, run a command or change pages.
 
 ## Other providers
 
-Run `.\scripts\connect-cloud.ps1` interactively and connect the providers you want to use. The helper opens rclone’s own configuration flow. Its connections and permissions are independent of Google accounts in Relay. Keep the rclone config private. Then open **Cloud Bridge → Find connections**. Browse an attached remote, send individual shelf files, or [copy](https://rclone.org/commands/rclone_copy/) a file or folder’s contents to a different provider. An existing filename is skipped. Folder browsing displays up to 500 matches. Keep Relay open while transferring. The provider’s destination permissions apply.
+Run `.\scripts\connect-cloud.ps1` interactively and connect the providers you want to use. The helper opens rclone’s own configuration flow. Its connections and permissions are independent of Google accounts in Rivlea. Keep the rclone config private. Then open **Cloud Bridge → Find connections**. Browse an attached remote, send individual shelf files, or [copy](https://rclone.org/commands/rclone_copy/) a file or folder’s contents to a different provider. An existing filename is skipped. Folder browsing displays up to 500 matches. Keep Rivlea open while transferring. The provider’s destination permissions apply.
 
 ## Scope of this release
 
-Relay stays local and uses direct provider links. Hosted branded pages, client requests, server-enforced passwords and download limits, link expiry, visitor analytics and approval workflows are outside this build. Encrypted archives are a separate local tool. Continuous two-way sync, drive mounting, a managed vault, full clipboard history and general conversational commands remain future work.
+Rivlea stays local and uses direct provider links. Hosted branded pages, client requests, server-enforced passwords and download limits, link expiry, visitor analytics and approval workflows are outside this build. Encrypted archives are a separate local tool. Continuous two-way sync, drive mounting, a managed vault, full clipboard history and general conversational commands remain future work.

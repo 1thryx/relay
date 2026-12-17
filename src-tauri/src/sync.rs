@@ -75,7 +75,7 @@ fn check_dir(s: &App, p: &Path, scheduled: bool) -> R<()> {
     let dir = p.canonicalize().map_err(err)?;
     let profile = s.dir.canonicalize().map_err(err)?;
     if dir.starts_with(&profile) || profile.starts_with(dir.as_path()) {
-        return Err("Choose a folder outside Relay’s profile.".into());
+        return Err("Choose a folder outside Rivlea’s profile.".into());
     }
     Ok(())
 }

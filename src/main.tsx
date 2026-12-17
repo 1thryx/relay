@@ -23,7 +23,7 @@ import { shortcuts } from "./shortcuts";
 import { Titlebar, Sidebar } from "./Layout";
 import { Waiting, Notice } from "./ui";
 import Quick from "./Quick";
-import Activity, { Status, useWork } from "./Activity";
+import Activity, { useWork } from "./Activity";
 import "./workspace.css";
 import "./next.css";
 const Vault = lazy(() => import("./Vault"));
@@ -173,7 +173,6 @@ function App() {
             </Suspense>
           </main>
         </div>
-        {!floating && <Status />}
         {modal && (
           <Suspense fallback={null}>
             <Dialogs key={modal} />

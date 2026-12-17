@@ -19,7 +19,7 @@ impl Db {
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
         if !(0..=2).contains(&version) {
-            return Err("This database needs a newer version of Relay.".into());
+            return Err("This database needs a newer version of Rivlea.".into());
         }
         if version == 1 {
             let dest = dir.join(format!("before-workspace-{}.sqlite", crate::uuid()));
@@ -47,7 +47,7 @@ impl Db {
             c.execute_batch(include_str!("../migrations/002_workspace.sql"))
                 .map_err(err)?;
         }
-        c.execute("UPDATE work SET state='Interrupted',error='Relay exited before completion. Review outputs before trying again.',updated=? WHERE state IN ('Queued','Running')",[now()]).map_err(err)?;
+        c.execute("UPDATE work SET state='Interrupted',error='Rivlea exited before completion. Review outputs before trying again.',updated=? WHERE state IN ('Queued','Running')",[now()]).map_err(err)?;
         Ok(Self(Mutex::new(c)))
     }
     pub fn conn(&self) -> MutexGuard<'_, Connection> {

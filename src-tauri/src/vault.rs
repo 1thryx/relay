@@ -79,7 +79,7 @@ fn seal(item: &Meta, keys: &Keys, password: &str) -> R<Vec<u8>> {
     {
         let mut root = db.root_mut();
         let mut entry = root.add_entry();
-        entry.set_unprotected(fields::TITLE, "Relay • rclone crypt");
+        entry.set_unprotected(fields::TITLE, "Rivlea • rclone crypt");
         entry.set_unprotected("Vault", item.id.clone());
         entry.set_unprotected("Remote", item.remote.clone());
         entry.set_unprotected("Path", item.path.clone());
@@ -280,7 +280,7 @@ pub async fn monitor(app: AppHandle) {
 fn exe(root: &Path) -> R<PathBuf> {
     let p = root.join("tools/rclone.exe");
     if !p.is_file() {
-        return Err("Install the Relay cloud pack to use Vault.".into());
+        return Err("Install the Rivlea cloud pack to use Vault.".into());
     }
     Ok(p)
 }
@@ -391,9 +391,9 @@ fn output_folder(s: &App, p: &Path) -> R<PathBuf> {
             .map_err(err)?
             .starts_with(s.dir.canonicalize().map_err(err)?)
     {
-        return Err("Pick an output folder outside Relay's private profile.".into());
+        return Err("Pick an output folder outside Rivlea's private profile.".into());
     }
-    let path = p.join(format!("Relay-{}", uuid()));
+    let path = p.join(format!("Rivlea-{}", uuid()));
     fs::create_dir(&path).map_err(err)?;
     Ok(path)
 }

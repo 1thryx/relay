@@ -24,8 +24,6 @@ import {
   Layers3,
   Trash2,
   ChevronsUpDown,
-  Cloud,
-  CloudOff,
   Zap,
   CircleHelp,
   FolderOpen,
@@ -61,7 +59,7 @@ import {
   type Page,
 } from "./store";
 import { IconButton, Resize } from "./ui";
-import { Mark, DriveLogo, Google } from "./Art";
+import { Mark, DriveLogo } from "./Art";
 export const icons = [
   House,
   HardDrive,
@@ -108,7 +106,7 @@ export function Titlebar() {
             ? page === "Drop Shelf"
               ? "Drop Shelf"
               : "Quick Upload"
-            : "Relay"}
+            : "Rivlea"}
         </span>
         {!floating && (
           <IconButton
@@ -120,7 +118,7 @@ export function Titlebar() {
       </div>
       {!floating && (
         <>
-          <div className="row tight" data-tauri-drag-region>
+          <div className="row tight historyControls" data-tauri-drag-region>
             <IconButton
               title={inFolder ? "Parent folder" : "Back"}
               disabled={!back.length && !inFolder}
@@ -141,6 +139,7 @@ export function Titlebar() {
           >
             <Search size={15} />
             <span className="truncate">Search files or run a command</span>
+            <span className="shortSearch">Search</span>
             <kbd>Ctrl K</kbd>
           </button>
           <TopActions />
@@ -150,7 +149,7 @@ export function Titlebar() {
         {floating ? (
           <IconButton
             icon={ArrowUpRight}
-            title="Show Relay"
+            title="Show Rivlea"
             click={() => task(cmd("main"))}
           />
         ) : (
@@ -224,7 +223,13 @@ export function Sidebar() {
         key={name}
         className={page === name ? "chosen" : ""}
         aria-current={page === name ? "page" : undefined}
-        title={name}
+        title={
+          name === "Storage" && q
+            ? bytes(q.usage) +
+              " used" +
+              (q.limit ? " of " + bytes(q.limit) : "")
+            : name
+        }
         onClick={() => {
           if (name === "Uploads") set({ mode: "All" });
           go(name);
@@ -234,7 +239,17 @@ export function Sidebar() {
         <span className="truncate">
           {name === "Uploads" ? "Transfers" : name}
         </span>
-        {name === "Uploads" && count > 0 && <small>{count}</small>}
+        {name === "Uploads" && count > 0 && (
+          <small>{count > 99 ? "99+" : count}</small>
+        )}
+        {name === "Storage" && q?.limit && +q.limit > 0 && (
+          <small>
+            {+q.usage > 0 && +q.usage / +q.limit < 0.01
+              ? "<1"
+              : Math.round((100 * +q.usage) / +q.limit)}
+            %{" "}
+          </small>
+        )}
       </button>
     );
   }
@@ -250,7 +265,7 @@ export function Sidebar() {
         <div className="driveLogo">
           {account ? <Avatar profile={account} /> : <DriveLogo size={22} />}
         </div>
-        <span className="flex-1 min-w-0">
+        <span className="accountInfo flex-1 min-w-0">
           <b className="truncate">
             {account?.alias || account?.name || "Google Drive"}
           </b>
@@ -286,57 +301,7 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="bottom">
-        <div className="storage">
-          {account && q ? (
-            <>
-              <div className="row">
-                <Cloud size={16} />
-                <button className="quotaLink" onClick={() => go("Storage")}>
-                  Storage
-                </button>
-                {q.limit && +q.limit > 0 && (
-                  <small className="usageRate">
-                    {+q.usage > 0 && +q.usage / +q.limit < 0.01
-                      ? "<1"
-                      : Math.round((100 * +q.usage) / +q.limit)}
-                    % used
-                  </small>
-                )}
-              </div>
-              {q.limit && (
-                <progress
-                  aria-label="Google storage used"
-                  max={+q.limit}
-                  value={+q.usage}
-                />
-              )}
-              <p>
-                {bytes(q.usage)} used{q.limit ? " of " + bytes(q.limit) : ""}
-              </p>
-              {q.limit && (
-                <p className="available">
-                  {bytes(Math.max(0, +q.limit - +q.usage))} available
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="row">
-                <Cloud size={17} />
-                Drive storage
-              </div>
-              <p>Connect Google Drive to see your available space.</p>
-              <button onClick={() => modal("account")}>
-                <Google />
-                Connect Drive
-              </button>
-            </>
-          )}
-        </div>
-        <hr />
-        {item("Settings")}
-      </div>
+      <div className="bottom">{item("Settings")}</div>
       {!settings.collapsed && <Resize side="sidebar" />}
     </aside>
   );

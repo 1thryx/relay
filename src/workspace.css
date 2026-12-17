@@ -6,9 +6,22 @@
 .titleTools .icon {
   gap: 3px;
 }
-.titleTools .icon small {
-  font-size: 0.8em;
-  color: var(--violet);
+.titleTools .taskButton {
+  position: relative;
+}
+.titleTools .taskButton small {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  padding: 1px 4px;
+  min-width: 16px;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 640;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--nav);
 }
 .app .window-actions > .icon {
   margin-inline: 0 5px;
@@ -23,11 +36,14 @@
 }
 .railGroup {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
   min-width: 0;
   gap: 1px;
   padding-bottom: 8px;
 }
 .side nav .railGroup > button {
+  min-width: 0;
   justify-content: start;
   background: none;
   border-color: transparent;
@@ -65,50 +81,9 @@
   flex: none;
 }
 .side .bottom {
-  gap: 3px;
-}
-.side .storage {
-  margin-bottom: 0;
-}
-.side .bottom hr {
-  margin-block: 5px;
-}
-.statusLine {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 27px;
-  padding: 0 14px;
   border-top: 1px solid var(--line);
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-  background: var(--nav);
-  color: var(--muted);
-}
-.statusLine button {
-  color: inherit;
-  padding: 1px 3px;
-  border: 0;
-  min-height: 22px;
-  background: none;
-  font-weight: 450;
-  white-space: nowrap;
-}
-.statusLine button:hover {
-  color: var(--ink);
-}
-.statusLine .error {
-  color: var(--error);
-}
-.statusLine i {
-  width: 6px;
-  height: 6px;
-  background: var(--muted);
-  border-radius: 50%;
-}
-.statusLine i.ok {
-  background: var(--ok);
+  padding-top: 7px;
+  flex: none;
 }
 .logRows {
   margin-top: 14px;
@@ -134,38 +109,41 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-@media (max-height: 720px) {
-  .side .storage p,
-  .side .bottom hr {
-    display: none;
-  }
-  .side .storage progress {
-    margin: 0;
-  }
-  .side .storage > .row {
-    margin-bottom: 1px;
-  }
-}
 @media (max-width: 970px) {
-  .titleTools button[title*="@"] {
+  .searchbar .truncate {
     display: none;
+  }
+  .searchbar .shortSearch {
+    display: block;
+  }
+  .app:not(.floatApp) header .searchbar {
+    max-width: 290px;
   }
   .app:not(.floatApp) header {
     gap: 5px;
   }
   .app .brand {
     padding-left: 12px;
+    gap: 7px;
+  }
+  .app:not(.floatApp) .brand {
+    font-size: 1.3em;
+  }
+  .app:not(.floatApp) .brand > svg {
+    width: 23px;
+  }
+  .app .side:not(.collapsed) .account {
+    margin: 0;
+    padding-inline: 8px;
+    gap: 0 7px;
   }
 }
 @media (max-width: 840px) {
   .titleTools button[title*="notifications"],
-  .titleTools button[title*="attention"],
-  .titleTools button[title="Connect Drive"] {
+  .titleTools button[title*="attention"] {
     display: none;
   }
-  .statusLine {
-    gap: 8px;
-  }
+
   .titleTools .icon {
     width: 29px;
   }

@@ -54,4 +54,4 @@ if($WithAI){
  Save-RelayComponent "$clip/onnx/text_model_quantized.onnx" (Join-Path $models 'clip-text.onnx') '73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'
  Save-RelayComponent "$clip/onnx/vision_model_quantized.onnx" (Join-Path $models 'clip-vision.onnx') '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'
 }
-'Relay local components are ready.'
+'Rivlea local components are ready.'

@@ -201,17 +201,11 @@ header .idAvatar {
   cursor: pointer;
 }
 .recordBar {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 42px;
-  z-index: 240;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  box-shadow: 0 10px 35px #0005;
+  flex: none;
+  justify-content: center;
+  background: var(--nav);
+  border-bottom: 1px solid var(--line);
   padding: 7px 10px;
-  border-radius: 12px;
-  max-width: 95%;
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
 }

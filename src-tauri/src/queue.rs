@@ -476,7 +476,7 @@ async fn run(a: AppHandle, mut j: Job, mut rx: watch::Receiver<String>, parent: 
     {
         if a.notification()
             .builder()
-            .title(format!("Relay · {}", j.state))
+            .title(format!("Rivlea · {}", j.state))
             .body(&j.name)
             .show()
             .is_err()

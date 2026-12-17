@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { useState, type ReactNode } from "react";
 import { FolderOpen, Check, ArrowUpRight, AlertCircle } from "lucide-react";
 import { Portable } from "./Portable";
@@ -98,7 +99,7 @@ export default function Settings() {
     )
       return toast("This shortcut is already in use.", true);
     if (key === "Ctrl+Shift+Space")
-      return toast("Reserved for Relay Spotlight.", true);
+      return toast("Reserved for Rivlea Spotlight.", true);
     if (action === "Quick Upload") pref({ hotkey: key });
     else pref({ keys: { ...p.keys, [action]: key } });
   }
@@ -131,10 +132,10 @@ export default function Settings() {
               {toggle(
                 "Background transfers",
                 "background",
-                "Closing the main window keeps Relay in the system tray. Quit from the tray to exit.",
+                "Closing the main window keeps Rivlea in the system tray. Quit from the tray to exit.",
               )}
               {toggle(
-                "Relay Spotlight",
+                "Rivlea Spotlight",
                 "spotlight",
                 "Press Ctrl+Shift+Space from another app to search Drive and run commands.",
               )}
@@ -143,7 +144,7 @@ export default function Settings() {
                 "workers",
                 1,
                 4,
-                "Applies to tools and cloud copies after restarting Relay.",
+                "Applies to tools and cloud copies after restarting Rivlea.",
               )}
               {toggle("Keep Quick Upload on top", "top")}
               {select("Default view", "view", ["List", "Compact", "Grid"])}
@@ -160,7 +161,7 @@ export default function Settings() {
                     onClick={() => pref({ theme: v, accent: "" })}
                   >
                     <i style={{ background: palette[i] }} />
-                    {v}
+                    {v.replace(/^Relay /, "Rivlea ")}
                     {p.theme === v && <Check size={13} />}
                   </button>
                 ))}
@@ -205,7 +206,7 @@ export default function Settings() {
               ])}
               <Row
                 name="Screenshot filename prefix"
-                hint="Relay adds a date and unique suffix."
+                hint="Rivlea adds a date and unique suffix."
               >
                 <input
                   aria-label="Screenshot name"
@@ -356,7 +357,7 @@ export default function Settings() {
           {t === "Windows Integration" && (
             <>
               {toggle(
-                "Start Relay with Windows",
+                "Start Rivlea with Windows",
                 "startup",
                 "Start in the system tray.",
               )}
@@ -364,7 +365,7 @@ export default function Settings() {
               {toggle(
                 "Explorer context menu",
                 "explorer",
-                "“Upload and share with Relay” immediately queues the selection using the active account’s sharing defaults. On Windows 11 check Show more options.",
+                "“Upload and share with Rivlea” immediately queues the selection using the active account’s sharing defaults. On Windows 11 check Show more options.",
               )}
             </>
           )}
@@ -409,7 +410,7 @@ export default function Settings() {
             <>
               <p>
                 File transfers go directly to Google Drive. Refresh tokens and
-                upload sessions are stored in Windows Credential Manager. Relay
+                upload sessions are stored in Windows Credential Manager. Rivlea
                 keeps file names, transfer paths, local collections and sharing
                 history in SQLite under your Windows account. Shelves, search
                 data, scan results and local task records also stay in the
@@ -417,7 +418,7 @@ export default function Settings() {
                 Search.
               </p>
               <p>
-                To stop future access, disconnect the account in Relay and
+                To stop future access, disconnect the account in Rivlea and
                 remove the app from your Google Account.
               </p>
               <button
@@ -431,8 +432,8 @@ export default function Settings() {
             <>
               <div className="row">
                 <Mark />
-                <h2>Relay</h2>
-                <small>0.4.0</small>
+                <h2>Rivlea</h2>
+                <small>{version}</small>
               </div>
               <p>Your cloud. Without the friction.</p>
               <p>Upload. Organize. Share.</p>

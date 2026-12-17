@@ -1,4 +1,4 @@
-"""Relay local processing worker. All operations produce new files in a private run directory."""
+"""Rivlea local processing worker. All operations produce new files in a private run directory."""
 import collections
 import hashlib
 import itertools
@@ -118,7 +118,7 @@ def process(request):
     if op in {"zip", "lock"}:
         import pyzipper
         check(len(set(p.name.casefold() for p in files)) == len(files), "Two files have the same name. Rename one first.")
-        with pyzipper.AESZipFile(new((text or "Relay archive") + ".zip"), "x", compression=pyzipper.ZIP_DEFLATED) as archive:
+        with pyzipper.AESZipFile(new((text or "Rivlea archive") + ".zip"), "x", compression=pyzipper.ZIP_DEFLATED) as archive:
             if op == "lock":
                 check(len(password) >= 12, "Use at least 12 characters.")
                 archive.setpassword(password)
@@ -381,7 +381,7 @@ def process(request):
             notes.append("No matches.")
     elif op in {"video","sound","cleanvideo","record","transcribe"}:
         exe = request["ffmpeg"]
-        check(exe, "Install FFmpeg on PATH and restart Relay.")
+        check(exe, "Install FFmpeg on PATH and restart Rivlea.")
         def run(args):
             p = subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),timeout=3500)
@@ -459,7 +459,7 @@ if __name__ == "__main__":
         except ValueError as exc:
             result = {"error":str(exc)[:230]}
         except ModuleNotFoundError:
-            result = {"error":"Missing local dependency. Reinstall Relay’s local tools pack."}
+            result = {"error":"Missing local dependency. Reinstall Rivlea’s local tools pack."}
         except Exception as exc:
             result = {"error":"Processing failed. Check the input format, password and available space. ("+type(exc).__name__+")"}
     print(json.dumps(result, ensure_ascii=True))

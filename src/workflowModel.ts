@@ -85,7 +85,7 @@ export function parseRecipe(json: string, empty: Flow) {
   if (json.length > 8192) throw Error("Recipe too large.");
   const raw = JSON.parse(json);
   if (!raw || raw.version !== 1)
-    throw Error("Choose a version 1 Relay recipe.");
+    throw Error("Choose a version 1 Rivlea recipe.");
   raw.interval ??= 0;
   raw.manual ??= false;
   const safe = JSON.parse(recipe(empty));

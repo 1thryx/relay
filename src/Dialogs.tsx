@@ -215,7 +215,7 @@ function PaletteDialog() {
     }
   }
   return (
-    <Dialog title="Relay Spotlight">
+    <Dialog title="Rivlea Spotlight">
       <input
         data-focus
         placeholder="Search Drive or type a command"
@@ -513,7 +513,7 @@ function Share() {
             ))}
           </div>
           <details>
-            <summary>Sharing history in Relay</summary>
+            <summary>Sharing history in Rivlea</summary>
             {history
               .filter((h) => h.file === f.id)
               .map((h, i) => (
@@ -575,7 +575,7 @@ function Form({ m }: { m: Modal }) {
           : m === "tags"
             ? local.tags[f.id]?.join(", ") || ""
             : m === "batch"
-              ? "Relay " + new Date().toISOString().slice(0, 10)
+              ? "Rivlea " + new Date().toISOString().slice(0, 10)
               : "",
   );
   const { run, error, busy } = useBusy();
@@ -630,7 +630,7 @@ function Form({ m }: { m: Modal }) {
         ? ["pdf", "pptx"]
         : ["pdf"];
   return (
-    <Dialog title={titles[m] || "Relay"}>
+    <Dialog title={titles[m] || "Rivlea"}>
       {m === "export" ? (
         exts.map((ext) => (
           <button
@@ -790,7 +790,7 @@ export default function Dialogs() {
     );
   if (m === "help")
     return (
-      <Dialog title="Relay shortcuts">
+      <Dialog title="Rivlea shortcuts">
         {Object.entries({
           ...bindings,
           "Quick Upload": settings.hotkey,

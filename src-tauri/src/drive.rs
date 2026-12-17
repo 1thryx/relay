@@ -35,7 +35,7 @@ pub async fn check(r: Response) -> R<Response> {
             "Drive denied permission. Check your access mode, file permissions and sharing policy."
         }
         (404, _) => {
-            "File unavailable. It may have moved, been deleted, or be outside Relay’s access."
+            "File unavailable. It may have moved, been deleted, or be outside Rivlea’s access."
         }
         (408 | 500..=599, _) => "Temporary Google service error. Try again shortly.",
         (400, _) => "Drive could not apply this request. Check the file type, name or permission.",

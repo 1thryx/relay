@@ -247,7 +247,7 @@ async fn finish(c: &mut tokio::process::Command, duration: u64) -> R<()> {
 async fn run(app: &AppHandle, s: &App, o: Options, shot: bool) -> R<Val> {
     valid(&o, &monitors(app)?, shot)?;
     let exe = desk::on_path("ffmpeg.exe")
-        .ok_or("Install FFmpeg with gdigrab support and restart Relay.")?;
+        .ok_or("Install FFmpeg with gdigrab support and restart Rivlea.")?;
     let (tx, mut rx) = mpsc::channel(8);
     {
         let mut x = s.recorder.0.lock().unwrap();

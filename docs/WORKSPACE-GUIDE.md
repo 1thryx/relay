@@ -16,7 +16,7 @@ A shelf stores references. Moving files, unplugging a drive or deleting an outpu
 
 ## Capture a screen safely
 
-Close private windows on **all monitors** and disable notifications. Install the base Python tool pack on Windows for screenshots. Timed silent recording additionally needs FFmpeg with the gdigrab input and libx264 encoder. Check `ffmpeg -devices`, `ffmpeg -encoders` and `ffprobe -version` in a new shell, then restart Relay. No separate capture driver is used.
+Close private windows on **all monitors** and disable notifications. Install the base Python tool pack on Windows for screenshots. Timed silent recording additionally needs FFmpeg with the gdigrab input and libx264 encoder. Check `ffmpeg -devices`, `ffmpeg -encoders` and `ffprobe -version` in a new shell, then restart Rivlea. No separate capture driver is used.
 
 Open **Capture** and select a PNG or capture the desktop. Mark the image with the pen, shapes, arrows or text. Use opaque redaction to cover sensitive pixels. Highlighter marks leave the image visible. Select **Save flattened PNG**, check the exported image at full size and choose **Add export to shelf**. Remove any unwanted originals from the shelf before sending. Screenshots, recordings and exports remain on disk.
 
@@ -36,14 +36,14 @@ Start with the **Video delivery** template under **Automations** or create a new
 
 For a large video rule, set the extension list to `mp4,mov,mkv,webm`, set the lower bound to 100 MiB and require all conditions. Enable optimization if desired and select a private destination. Copying a link and granting viewer access have different effects. Keep the viewer option off for private deliveries. Check a first upload with a non-sensitive sample. Exported recipes omit machine-specific targets. Review all conditions and reselect destinations and access on import. Treat filenames and rule text as private.
 
-Relay runs the watcher while the app is running with the rule's account active. See [watcher limits](DESKTOP.md#build-an-automation). Files must stabilize across scans. Pausing a rule prevents future deliveries. Cancel existing queue items separately. The executable steps form an ordered pipeline. Arbitrary branches, loops and plug-ins are pending.
+Rivlea runs the watcher while the app is running with the rule's account active. See [watcher limits](DESKTOP.md#build-an-automation). Files must stabilize across scans. Pausing a rule prevents future deliveries. Cancel existing queue items separately. The executable steps form an ordered pipeline. Arbitrary branches, loops and plug-ins are pending.
 
 ## Folder Sync
 
 1. Pick one local directory and a Drive folder on the active account. Choose **Upload missing files**, **Download missing files** or **Add missing files both ways**.
 2. Compare the folders. Only direct children are inspected. Check access, ambiguous names, changed pairs, unsupported entries and possible deletions. Limited Google scope can hide a matching file and cause duplicates.
 3. Resolve flagged conflicts separately. Preserve both copies under distinct names if unsure. Repeat the comparison. Use **Save matches** to record a baseline when no copies are needed, or approve the exact number of proposed copies.
-4. Relay rechecks the plan before it queues anything. Check **Uploads**, then compare again after transfers finish to establish newly matched files.
+4. Rivlea rechecks the plan before it queues anything. Check **Uploads**, then compare again after transfers finish to establish newly matched files.
 
 Use folders with at most 2,000 direct children and batches of up to 250 new files. A checksum is a change detector. Compare important content independently. Missing or ambiguous checksums can prevent a copy. Reviewed sync never mirrors deletions or silently replaces conflicting files. For automatic one-way delivery, use a watch rule. Continuous two-way reconciliation and recursive mirroring are pending.
 

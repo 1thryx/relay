@@ -309,7 +309,7 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
             || s.dir.canonicalize().map_err(err)?.starts_with(&dir)
             || r.source.to_string_lossy().starts_with(r"\\")
         {
-            return Err("Choose a dedicated local folder outside Relay’s profile.".into());
+            return Err("Choose a dedicated local folder outside Rivlea’s profile.".into());
         }
         if !regular(&r.source) {
             return Err("Choose the actual folder, not a shortcut.".into());

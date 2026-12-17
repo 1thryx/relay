@@ -464,7 +464,7 @@ function Workshop({ shelf }: { shelf: Desk }) {
                     op === "pages"
                       ? "1-3, 5"
                       : op === "zip" || op === "lock"
-                        ? "Relay archive"
+                        ? "Rivlea archive"
                         : "Type here"
                   }
                 />
@@ -917,7 +917,7 @@ export default function Shelf() {
               </label>
               {when ? (
                 <small>
-                  Keep originals in place. Runs when Relay is open after the
+                  Keep originals in place. Runs when Rivlea is open after the
                   scheduled time.{" "}
                   <button className="text" onClick={() => schedule("")}>
                     Clear time

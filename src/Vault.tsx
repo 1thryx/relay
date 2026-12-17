@@ -228,7 +228,7 @@ export default function Vault() {
       </p>
       {!state.installed && (
         <p className="banner">
-          Install the Relay cloud pack to use encrypted storage.
+          Install the Rivlea cloud pack to use encrypted storage.
         </p>
       )}
       {error && <p className="error">{error}</p>}
@@ -249,7 +249,7 @@ export default function Vault() {
               <h2>Save your recovery code</h2>
               <p>
                 Store this code in a password manager. It is shown once. Keep a
-                separate encrypted backup including Recovery.kdbx. Relay cannot
+                separate encrypted backup including Recovery.kdbx. Rivlea cannot
                 reset lost secrets.
               </p>
               <code className="select-text">{code}</code>

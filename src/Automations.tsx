@@ -134,7 +134,7 @@ export default function Automations() {
         )}
       </div>
       <p className="intro">
-        Watch local folders while Relay is running. Rules follow the active
+        Watch local folders while Rivlea is running. Rules follow the active
         Drive account.
       </p>
       {!open && rules.length > 0 && (

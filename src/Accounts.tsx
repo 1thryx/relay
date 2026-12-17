@@ -60,9 +60,9 @@ export function Accounts() {
             </div>
             <h3>{recent.project}</h3>
             <p>
-              Check that this is your Google Cloud project. Relay will store
+              Check that this is your Google Cloud project. Rivlea will store
               this client on your PC and open Google to connect only files
-              created or opened through Relay.
+              created or opened through Rivlea.
             </p>
           </div>
           <button
@@ -78,7 +78,7 @@ export function Accounts() {
         <>
           <p>
             One-time setup. Download a Desktop app JSON from Google Cloud, then
-            come back here. Relay checks Downloads for a recent client.
+            come back here. Rivlea checks Downloads for a recent client.
           </p>
           <div className="steps">
             <button
@@ -90,7 +90,7 @@ export function Accounts() {
               <div>
                 Create or select a Google Cloud project
                 <small>
-                  Choose a project for Relay. No billing setup is needed.
+                  Choose a project for Rivlea. No billing setup is needed.
                 </small>
               </div>
               <ArrowUpRight />
@@ -148,9 +148,9 @@ export function Accounts() {
             className={"accessChoice " + (!full ? "on" : "")}
             onClick={() => broad(false)}
           >
-            Relay files only
+            Rivlea files only
             <small>
-              Access files created by or explicitly authorized for Relay.
+              Access files created by or explicitly authorized for Rivlea.
             </small>
           </button>
           <button
@@ -209,7 +209,7 @@ export function Accounts() {
         </button>
       ) : (
         <p className="banner">
-          Launch Relay on Windows to import your credentials and sign in.
+          Launch Rivlea on Windows to import your credentials and sign in.
         </p>
       )}
       {error && <p className="error">{error}</p>}

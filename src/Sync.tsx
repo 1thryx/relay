@@ -114,7 +114,7 @@ export default function Sync() {
       }),
     );
     show(undefined);
-    toast("Sync enabled. Relay will check for stable files before copying.");
+    toast("Sync enabled. Rivlea will check for stable files before copying.");
   }
   async function compare(preview?: string, selection = pair) {
     if (active !== get().active) throw Error("Select the original account.");
@@ -394,7 +394,7 @@ export default function Sync() {
             <div className="well stack pairSchedule">
               <b>Automatic copies</b>
               <small>
-                Checks for new files while Relay is running with this account
+                Checks for new files while Rivlea is running with this account
                 active. Two stable scans are required. Conflicting changes,
                 possible deletions and large batches pause the schedule. Uploads
                 inherit folder access.

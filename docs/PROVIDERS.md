@@ -8,7 +8,7 @@ Follow [Google OAuth setup](GOOGLE_SETUP.md). Prefer limited access unless the t
 
 Run `.\scripts\install-tools.ps1 -WithCloud` as described in [local setup](DESKTOP.md#local-tools-on-a-new-pc) or make rclone available on PATH. Open **Cloud Bridge → Configure providers**, confirm the terminal launch and create a new connection in the rclone wizard. Alternatively run `.\scripts\connect-cloud.ps1` from the source checkout. Give the connection a simple unique name. Save after reviewing the account and scope. Exit the wizard and choose **Find connections**. Repeat on each PC.
 
-Credentials and tokens for these connections belong to rclone. Enter secrets only into the trusted local configuration wizard or the provider's sign-in page. Keep the configuration file private and review [configuration encryption](https://rclone.org/docs/#configuration-encryption). Relay runs transfers with password prompting disabled. If an encrypted config cannot be unlocked in the process environment, connection discovery will fail. Relay has no password store or unlock prompt for these configurations.
+Credentials and tokens for these connections belong to rclone. Enter secrets only into the trusted local configuration wizard or the provider's sign-in page. Keep the configuration file private and review [configuration encryption](https://rclone.org/docs/#configuration-encryption). Rivlea runs transfers with password prompting disabled. If an encrypted config cannot be unlocked in the process environment, connection discovery will fail. Rivlea has no password store or unlock prompt for these configurations.
 
 ### Microsoft OneDrive OAuth
 
@@ -32,6 +32,6 @@ Choose `sftp` in rclone. Use the server host, port and account supplied by its a
 
 ## Check a connection
 
-Browse the remote. Send a non-sensitive test file into a private test folder. Check the file in the provider's own interface. For cross-provider copy, choose the source entry and a distinct destination. Existing names are skipped. Folder copy transfers the contents. Relay must stay open. Data may travel through this PC. Check the destination before retrying an interrupted job.
+Browse the remote. Send a non-sensitive test file into a private test folder. Check the file in the provider's own interface. For cross-provider copy, choose the source entry and a distinct destination. Existing names are skipped. Folder copy transfers the contents. Rivlea must stay open. Data may travel through this PC. Check the destination before retrying an interrupted job.
 
 Remote browsing displays up to 500 matches. The bridge supports browse, send and copy. Native permission editing, global search, synchronization and version history remain Google-specific. See [encrypted remotes](SECURITY.md#encrypted-remotes) for crypt setup and recovery.

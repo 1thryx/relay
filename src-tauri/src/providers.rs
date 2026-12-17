@@ -1,4 +1,4 @@
-//! Operations exposed by Relay's adapters, not every upstream capability.
+//! Operations exposed by Rivlea's adapters, not every upstream capability.
 use crate::*;
 #[derive(Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

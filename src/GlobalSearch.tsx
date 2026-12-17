@@ -167,7 +167,7 @@ export default function GlobalSearch() {
         </button>
       </div>
       <p className="intro">
-        Owned Drive files visible to Relay and one local folder. Refresh after
+        Owned Drive files visible to Rivlea and one local folder. Refresh after
         changes.
       </p>
       <div className="row">

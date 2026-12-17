@@ -164,7 +164,7 @@ async fn index(s: &App, root: PathBuf, content: bool) -> R<Val> {
     let real = root.canonicalize().map_err(err)?;
     let profile = s.dir.canonicalize().map_err(err)?;
     if profile.starts_with(&real) || real.starts_with(&profile) {
-        return Err("Choose a dedicated folder outside Relay's data directory.".into());
+        return Err("Choose a dedicated folder outside Rivlea's data directory.".into());
     }
     let files = tokio::task::spawn_blocking(move || automation::discover(root))
         .await

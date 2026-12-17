@@ -8,4 +8,4 @@ if(!(Test-Path -LiteralPath $exe -PathType Leaf)){
 }
 & $exe config
 if($LASTEXITCODE){throw 'rclone configuration was not completed.'}
-'In Relay, open Cloud Bridge and choose Find connections.'
+'In Rivlea, open Cloud Bridge and choose Find connections.'

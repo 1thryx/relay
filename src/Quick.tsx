@@ -143,7 +143,9 @@ export function Options({ defaults = false }: { defaults?: boolean }) {
         <span>Destination</span>
         <b>
           <FolderClosed size={16} className="violet" />
-          <span className="truncate">{destination.name}</span>
+          <span className="truncate" title={destination.name}>
+            {destination.name}
+          </span>
           <ChevronDown size={14} />
         </b>
       </button>
@@ -157,14 +159,16 @@ export function Options({ defaults = false }: { defaults?: boolean }) {
           ) : (
             <Link2 size={15} />
           )}
-          <span className="truncate">{label(access)}</span>
+          <span className="truncate" title={label(access)}>
+            {label(access)}
+          </span>
           <ChevronDown size={14} />
         </b>
       </button>
       <div className="row between autolink">
         <div className="row">
           <Link2 size={17} />
-          Auto-copy link
+          <span>Auto-copy link</span>
         </div>
         <Toggle
           label="Automatically copy links"
@@ -186,29 +190,35 @@ export default function Quick() {
           <div className="row">
             <button
               className="subtle shelfShortcut"
+              title="Open Drop Shelf"
+              aria-label="Drop Shelf"
               onClick={() => go("Drop Shelf")}
             >
               <PanelsTopLeft />
-              Drop Shelf
+              <span>Drop Shelf</span>
             </button>
             <button
               className="subtle popout"
+              aria-label="Floating window"
               onClick={() => task(cmd("quick"))}
               title={"Open floating uploader · " + settings.hotkey}
             >
               <PictureInPicture2 size={16} />
-              Floating window<kbd>{settings.hotkey.replaceAll("+", " + ")}</kbd>
+              <span>Floating window</span>
+              <kbd>{settings.hotkey}</kbd>
             </button>
           </div>
         </div>
       ) : (
         <div className="row between">
           <button
-            className="subtle truncate min-w-0"
+            className="subtle quickUser min-w-0"
             onClick={() => modal("account")}
           >
             <DriveLogo size={16} />
-            {current?.email || "Connect Google Drive"}
+            <span className="truncate">
+              {current?.email || "Connect Google Drive"}
+            </span>
           </button>
           <button className="subtle" onClick={() => go("Drop Shelf")}>
             <PanelsTopLeft /> Shelf
@@ -226,24 +236,28 @@ export default function Quick() {
         onDragOver={(e) => e.preventDefault()}
       >
         <FolderArt />
-        <h2>{dragging ? "Release to upload" : "Drop files or folders here"}</h2>
-        <button
-          className="paste"
-          onClick={() => task(pick("paste"))}
-          title="Paste files or a screenshot"
-        >
-          or paste from clipboard <kbd>Ctrl</kbd>
-          <kbd>V</kbd>
-        </button>
-        <div className="row choose">
-          <button className="primary" onClick={() => task(pick())}>
-            <Upload />
-            Browse files
+        <div className="dropContent">
+          <h2>
+            {dragging ? "Release to upload" : "Drop files or folders here"}
+          </h2>
+          <button
+            className="paste"
+            onClick={() => task(pick("paste"))}
+            title="Paste files or a screenshot"
+          >
+            <Clipboard size={14} /> Paste from clipboard <kbd>Ctrl</kbd>
+            <kbd>V</kbd>
           </button>
-          <button onClick={() => task(pick("folder"))}>
-            <Folder />
-            Select folder
-          </button>
+          <div className="row choose">
+            <button className="primary" onClick={() => task(pick())}>
+              <Upload />
+              Browse files
+            </button>
+            <button onClick={() => task(pick("folder"))}>
+              <Folder />
+              Select folder
+            </button>
+          </div>
         </div>
       </div>
       <Options />

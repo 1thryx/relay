@@ -307,7 +307,7 @@ export async function call<T>(
 ): Promise<T> {
   if (!native)
     throw Error(
-      "Open the Relay desktop app to use Windows and Google Drive features.",
+      "Open the Rivlea desktop app to use Windows and Google Drive features.",
     );
   return invoke<T>(name, { uid: get().active, ...data });
 }

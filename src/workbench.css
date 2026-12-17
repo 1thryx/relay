@@ -6,52 +6,10 @@
   padding-inline-end: 2px;
   overscroll-behavior: contain;
 }
-.app .side nav hr {
-  margin: 7px 10px;
-}
-.app .side nav > button {
-  min-height: clamp(31px, 4.05vh, var(--unit));
-  padding-block: 4px;
-}
-.app .side .storage .quotaLink {
-  background: none;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: var(--sub);
-}
-.app .side .storage .quotaLink:hover {
-  color: var(--violet);
-}
-@media (max-height: 816px) {
-  .app .side .storage .available {
-    display: none;
-  }
-  .app .side nav hr {
-    margin: 4px 7px;
-  }
-  .app .side .storage {
-    margin-block: 0;
-  }
-  .app .side {
-    padding-block: 10px;
-    gap: 9px;
-  }
-}
 @media (max-height: 740px) {
-  .app .side .storage {
-    display: none;
-  }
-  .app .side nav > button {
-    min-height: 29px;
-  }
   .app .side {
-    gap: 5px;
-  }
-}
-@media (max-width: 900px) {
-  .app .quick .shelfShortcut {
-    display: none;
+    padding-block: 9px;
+    gap: 7px;
   }
 }
 .bench {

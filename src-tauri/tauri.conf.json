@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Relay",
+  "productName": "Rivlea",
   "identifier": "app.relay.drive",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Relay",
+        "title": "Rivlea",
         "width": 1200,
         "height": 800,
         "minWidth": 760,

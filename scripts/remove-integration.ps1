@@ -6,7 +6,7 @@ foreach ($item in @('*', 'Directory')) {
     $key = $root.OpenSubKey("$path\command")
     if ($null -eq $key) { continue }
     try { $command = [string]$key.GetValue('') } finally { $key.Dispose() }
-    if ($command -match '^"[^"]+\\relay\.exe" --share "%1"$' -and $PSCmdlet.ShouldProcess($path, 'Remove Relay Explorer command')) {
+    if ($command -match '^"[^"]+\\relay\.exe" --share "%1"$' -and $PSCmdlet.ShouldProcess($path, 'Remove Rivlea Explorer command')) {
         $root.DeleteSubKeyTree($path, $false)
     }
 }
@@ -14,7 +14,7 @@ $run = $root.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run', $true)
 if ($null -ne $run) {
     try {
         $command = [string]$run.GetValue('RelayDrive')
-        if ($command -match '^"[^"]+\\relay\.exe" --background$' -and $PSCmdlet.ShouldProcess('RelayDrive', 'Remove Relay startup value')) {
+        if ($command -match '^"[^"]+\\relay\.exe" --background$' -and $PSCmdlet.ShouldProcess('RelayDrive', 'Remove Rivlea startup value')) {
             $run.DeleteValue('RelayDrive', $false)
         }
     } finally { $run.Dispose() }

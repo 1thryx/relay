@@ -1,5 +1,15 @@
 # Release checks and limitations
 
+## 0.5.1 Rivlea interface update
+
+The application name changed from Relay to Rivlea. The Windows application identifier, internal executable name, profile location, saved theme keys and credential identifiers remain compatible. No data migration is required.
+
+- Ran 87 browser layout cases, including minimum-size desktop and floating windows, wide and collapsed navigation, enlarged type, long filenames, a long destination and light mode. The checks verify the workspace reaches the bottom, the status strip is absent and the uploader title fits. All passed. Run `node tests/layout.mjs` and open `http://127.0.0.1:14928/checks` to reproduce.
+- The Node suite passed 31 tests and Rust passed 40 tests. One child-process helper is excluded from direct execution. TypeScript and production builds passed. No dependencies changed.
+- Checked NSIS integrity and MSI product metadata and payload size. The GNU linker repeated the duplicate manifest warning from 0.5.0. Verified the running Windows app, the account display, both shortcut targets and the absence of the old footer. Seven profile tables matched the online backup after the upgrade.
+- The Windows on-screen keyboard in the original screenshot is a separate operating-system window. Rivlea does not control its size, location or visibility.
+- The earlier reports below describe prior builds. The installer and Vault remain subject to the limitations listed below.
+
 ## 0.5.0 Windows desktop preview
 
 Tested on Windows x64 on December 17, 2026. This is an unsigned development milestone toward Relay 2.0. See [how to use this build](WORKSPACE-05.md), [Vault recovery](VAULT.md) and [provider configuration](PROVIDERS.md).

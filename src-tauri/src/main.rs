@@ -430,5 +430,5 @@ fn main() {
             preferences
         ])
         .run(tauri::generate_context!())
-        .expect("Relay could not initialize. Check WebView2 and the local app data directory.");
+        .expect("Rivlea could not initialize. Check WebView2 and the local app data directory.");
 }

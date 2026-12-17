@@ -270,7 +270,7 @@ export default function Capture() {
             onClick={() =>
               ask(
                 "Capture all displays?",
-                "Hide sensitive windows. Relay saves a local screenshot after three seconds. The original remains in Activity.",
+                "Hide sensitive windows. Rivlea saves a local screenshot after three seconds. The original remains in Activity.",
                 async () => {
                   task(run(shoot));
                 },

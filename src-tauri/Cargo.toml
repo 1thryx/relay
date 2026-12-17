@@ -1,8 +1,8 @@
 [package]
 name = "relay"
-version = "0.5.0"
-description = "Relay for Google Drive"
-authors = ["Relay"]
+version = "0.5.1"
+description = "Rivlea for Google Drive"
+authors = ["Rivlea"]
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

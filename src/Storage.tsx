@@ -238,7 +238,7 @@ export default function Storage() {
         </div>
       </div>
       <p className="intro">
-        Owned files visible to Relay ·{" "}
+        Owned files visible to Rivlea ·{" "}
         {selected.some((p) => !p.full)
           ? "Limited Drive access · totals cover accessible files only"
           : "Total file sizes may differ from provider quota"}

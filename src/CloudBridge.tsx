@@ -128,12 +128,12 @@ export default function CloudBridge() {
             supported rclone connections.
           </p>
           <ol>
-            <li>Use Relay’s cloud pack, or install rclone on your PATH.</li>
+            <li>Use Rivlea’s cloud pack, or install rclone on your PATH.</li>
             <li>
               Choose Configure providers or run{" "}
               <code>scripts/connect-cloud.ps1</code>
               to connect your providers. These sign-ins are separate from
-              Relay’s Google account.
+              Rivlea’s Google account.
             </li>
             <li>Choose Find connections. Credentials stay with rclone.</li>
           </ol>
@@ -211,7 +211,7 @@ export default function CloudBridge() {
                         ask(
                           "Export a readable local copy?",
                           chosen.Name +
-                            " will be saved in Relay’s local workshop. This decrypts items from encrypted remotes.",
+                            " will be saved in Rivlea’s local workshop. This decrypts items from encrypted remotes.",
                           async () => {
                             const v = await send<{ files: string[] }>(
                               "export",
@@ -267,7 +267,7 @@ export default function CloudBridge() {
                           target +
                           ":/" +
                           dest +
-                          ". Existing files are skipped. Destination permissions apply. Keep Relay running.",
+                          ". Existing files are skipped. Destination permissions apply. Keep Rivlea running.",
                         async () => {
                           await send(
                             "copy",

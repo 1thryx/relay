@@ -1,4 +1,4 @@
-# Dependency notices for Relay 0.5.0
+# Dependency notices for Rivlea 0.5.1
 
 These tables use package-lock.json and Cargo metadata for the Windows GNU target. They include build-time components and optional packages. The [collected notices](THIRD-PARTY-NOTICES.txt) reproduce the license and notice files found at package roots for installed runtime npm packages and resolved Windows crates. Identical texts are grouped. Consult upstream for embedded resources and missing notices. This inventory does not grant redistribution rights or establish commercial clearance.
 

@@ -210,9 +210,9 @@ async fn callback(listener: TcpListener, state: &str) -> R<String> {
         }
         let res = code(&line, state);
         let msg = if matches!(res, Ok(Some(_))) {
-            "Authorization received. Return to Relay to finish connecting."
+            "Authorization received. Return to Rivlea to finish connecting."
         } else {
-            "No authorization received. Return to Relay."
+            "No authorization received. Return to Rivlea."
         };
         let _=stream.write_all(format!("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",msg.len(),msg).as_bytes()).await;
         if let Some(c) = res? {
@@ -315,7 +315,7 @@ pub async fn connect(s: &App, full: bool, expected: Option<&str>) -> R<()> {
         &format!("oauth/{uid}"),
         tok["refresh_token"]
             .as_str()
-            .ok_or("No refresh token. Revoke Relay access in Google and try again.")?,
+            .ok_or("No refresh token. Revoke Rivlea access in Google and try again.")?,
     )?;
     let profile = json!({"id":uid,"name":user["displayName"],"email":user["emailAddress"],"full":full,"quota":v["storageQuota"]});
     s.db.conn()

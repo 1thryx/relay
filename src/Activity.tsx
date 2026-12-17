@@ -56,7 +56,19 @@ export function useWork() {
 export function TopActions() {
   const { work, transfers, active, accounts } = useApp();
   const current = accounts.find((a) => a.id === active);
-  const count = work.filter(live).length + transfers.filter(running).length;
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  const jobs = transfers.filter(running);
+  const count = work.filter(live).length + jobs.length;
+  const speed = jobs.reduce((total, j) => total + j.speed, 0);
   const issues = [...work, ...transfers].filter((x) =>
     ["Interrupted", "Failed"].includes(x.state),
   ).length;
@@ -68,15 +80,17 @@ export function TopActions() {
         click={() => task(cmd("quick"))}
       />
       <button
-        className="icon"
+        className="icon taskButton"
         title={
-          count + (count === 1 ? " task in progress" : " tasks in progress")
+          count +
+          (count === 1 ? " task in progress" : " tasks in progress") +
+          (speed ? " · " + bytes(speed) + "/s" : "")
         }
         aria-label="Task activity"
         onClick={() => go("Activity")}
       >
         <Pulse size={16} />
-        {count > 0 && <small>{count}</small>}
+        {count > 0 && <small>{count > 99 ? "99+" : count}</small>}
       </button>
       <IconButton
         title={
@@ -95,76 +109,23 @@ export function TopActions() {
       <button
         className="icon"
         aria-label="Switch account"
-        title={current ? "Switch account · " + current.email : "Connect Drive"}
+        title={
+          !online
+            ? "Offline · Switch account"
+            : current
+              ? "Switch account · " + current.email
+              : "Connect Drive"
+        }
         onClick={() => modal("account")}
       >
-        {current ? <Avatar profile={current} /> : <UserRound size={16} />}
-      </button>
-    </div>
-  );
-}
-export function Status() {
-  const {
-    active,
-    selected,
-    transfers,
-    work,
-    quota: q,
-    accounts,
-    warning,
-  } = useApp();
-  const [online, connect] = useState(navigator.onLine);
-  useEffect(() => {
-    const update = () => connect(navigator.onLine);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
-  const all = transfers.filter(running),
-    rate = all.reduce((n, j) => n + j.speed, 0),
-    count = all.length + work.filter(live).length;
-  const recording = work.find((w) => live(w) && w.kind === "Capture");
-  return (
-    <div className="statusLine">
-      <button onClick={() => modal("account")}>
         {!online ? (
-          <CloudOff size={13} />
+          <CloudOff size={16} aria-label="Offline" />
+        ) : current ? (
+          <Avatar profile={current} />
         ) : (
-          <i className={active && !warning ? "ok" : ""} />
-        )}{" "}
-        {!online
-          ? "Offline"
-          : !active
-            ? "Local only"
-            : accounts.find((a) => a.id === active)?.full
-              ? "Drive connected"
-              : "Relay files only"}
+          <UserRound size={16} />
+        )}
       </button>
-      <button
-        className={recording ? "error" : ""}
-        onClick={() => go("Activity")}
-      >
-        {recording
-          ? "Screen capture · " + recording.state
-          : count
-            ? count +
-              " active or queued" +
-              (work.some((w) => live(w) && w.kind === "Sync")
-                ? " · Syncing"
-                : "")
-            : "No active tasks"}{" "}
-        {rate > 0 && " · " + bytes(rate) + "/s"}
-      </button>
-      <span className="flex-1" />
-      {!!selected.length && <span>{selected.length} selected</span>}
-      {q?.limit && +q.limit > 0 && (
-        <button onClick={() => go("Storage")}>
-          {bytes(Math.max(0, +q.limit - Number(q.usage))) + " free on Drive"}
-        </button>
-      )}
     </div>
   );
 }

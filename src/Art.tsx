@@ -5,7 +5,7 @@ export function Mark() {
       height="30"
       viewBox="0 0 34 30"
       fill="none"
-      aria-label="Relay"
+      aria-label="Rivlea"
     >
       <path d="M1 13.7 11.5 1h11l-5 6H32l-5.5 6.7z" fill="#9A91FF" />
       <path d="M33 16.3 22.5 29h-11l5-6H2l5.5-6.7z" fill="var(--accent)" />

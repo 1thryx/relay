@@ -31,11 +31,31 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  set({accounts:[account],active:account.id,local:{...get().local,pins:[[root,{name:'Project files',id:'abc'}]]}})
  const x=new URLSearchParams(location.search), view=x.get("view")||"Automations";
  go(view);if(x.has('identities'))set({modal:'account',accounts:[account,{...account,id:'second',alias:'Studio work',email:'work@example.invalid'}]});if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
- if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
+ if(view==='Quick Share'){
+   const jobs=['Project presentation.pdf','Full length interview.mp4','Design assets.zip','An extremely long file name that must never overlap the transfer actions or status in a narrow window.png'].map((name,i)=>({name,id:'transfer'+i,owner:account.id,created:Date.now(),size:345678,done:345678,state:'Completed',kind:'upload',path:name,link:'https://example.invalid/'+i}));
+   set({transfers: jobs});
+   if (x.has('wideNav')) set({settings:{...get().settings,sidebar:310,font:16}, destination:{name:'A really long destination folder name to verify clipping',id:'long'}});
+   if(x.has('collapsed'))set({settings:{...get().settings,collapsed:true}})
+ }
+ if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(view==='Quick Share'?'.dropzone':x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
  if(x.has("advanced"))document.querySelector("details.captureOptions summary")?.click(); if(x.has("rule"))document.querySelector(".recipes button")?.click()
 
  setTimeout(async()=>{
  let issues=[];
+ if(document.title!=='Rivlea'||document.querySelector('.statusLine'))issues.push('old branding or footer')
+ const box=s=>document.querySelector(s)?.getBoundingClientRect();
+ const brand=box('.brand > span'); if(brand&&brand.height>box('header').height-3)issues.push('wrapped window title')
+ const body=box('.shell');
+ if(body&&Math.abs(body.bottom-innerHeight)>1)issues.push('unused footer gap')
+ if(view==='Quick Share'){
+   if(!box('.dropzone')||!box('.quick .choose')||!box('.quick .options'))issues.push('missing upload controls');
+   if(x.has('collapsed')&&!box('.account .idAvatar')?.width)issues.push('missing collapsed avatar');
+   for(const [first,second] of [['.brand','.historyControls'],['.searchbar','.titleTools'],['.titleTools','.window-actions'],['.dropzone .art','.dropContent'],['.pagehead h1','.pagehead > .row'],['.account','nav[aria-label=Workspace]'],['nav[aria-label=Workspace]','.side .bottom'],['.dropzone','.options'],['.options','.recent']]){
+    const a=box(first),b=box(second);
+    if(a&&b&&Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1)issues.push('overlap '+first)
+   }
+ }
+
  if(x.has('identities')&&document.querySelectorAll('.idPick').length!==2)issues.push('missing account switcher')
  if(view==='Vault'&&!document.querySelector('.vaultRoom'))issues.push('missing vault')
  if(x.has('advanced')&&!document.querySelector('.captureOptions[open]'))issues.push('missing advanced capture')
@@ -57,11 +77,11 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
    }catch{issues.push("capture renderer failed")}
  }
   if(!document.querySelector(".workspace"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
- for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.statusLine','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions'])for(const n of document.querySelectorAll(sel)){
+ for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.quick','.quick .options','.quick .autolink','.quick .job','.quick .choose','.quick .pagehead','.dropContent','.brand','.railGroup','.window-actions','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions'])for(const n of document.querySelectorAll(sel)){
  if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
  let b=document.querySelector('.workspace');
  if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
- const msg={view: view+(x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
+ const msg={view: view+(x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
  if(parent!==window)parent.postMessage(msg,location.origin)
  },580)}
  bench()
@@ -74,12 +94,12 @@ entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.fo
 window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
 `;
 const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
-const all=[760,890,1040,1200,1540].flatMap(w=>['Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
-all.push([380,"Drop Shelf&quick"])
+const all=[760,890,1040,1200,1540].flatMap(w=>['Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+all.push([380,"Drop Shelf&quick"],[380,"Quick Share&quick"])
 let issueCount=0
 function step(){
  if(!all.length){document.getElementById('status').innerText+='Total issues '+issueCount;return;}
- let [w,v]=all.shift(),iframe=document.createElement('iframe');iframe.width=w;iframe.height=w===380?470:600;iframe.style='position:absolute;left:-3000px;top:0;border:none';iframe.src='/?view='+v;
+ let [w,v]=all.shift(),iframe=document.createElement('iframe');iframe.width=w;iframe.height=w===380?470:v.includes('wideNav')?560:600;iframe.style='position:absolute;left:-3000px;top:0;border:none';iframe.src='/?view='+v;
  onmessage=({data,origin})=>{if(origin!==location.origin||!data.issues)return;let d=data;document.getElementById('status').innerText+=d.w+' '+d.view+' '+(d.issues.join(', ')||'OK')+'\\n';issueCount+=d.issues.length;iframe.remove();step()}
  document.body.append(iframe)
 }step()</script>`;
@@ -97,6 +117,8 @@ const server = await createServer({
       name: "desktop-only-fixtures",
       enforce: "pre",
       transform(code, id) {
+        if (id.endsWith("/src/Layout.tsx"))
+          return code.replace("{native && (", "{true && (");
         if (id.endsWith("/src/Capture.tsx"))
           return code.replace("function render(", "export function render(");
         if (id.endsWith("/src/Storage.tsx"))
