@@ -75,3 +75,40 @@ mod tests {
         assert!(dimensions(&b).is_err())
     }
 }
+
+#[tauri::command]
+pub async fn copy_png(app: AppHandle, path: PathBuf) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.state::<App>();
+        if !s.allowed.lock().unwrap().contains(&path)
+            || !desk::valid(&path)
+            || path.file_name() != Some(std::ffi::OsStr::new("Annotated.png"))
+            || !path
+                .canonicalize()
+                .map_err(err)?
+                .starts_with(s.dir.join("workshop").canonicalize().map_err(err)?)
+        {
+            return Err("Save an annotated PNG first.".into());
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .map_err(err)?
+            .take(25 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(err)?;
+        dimensions(&bytes)?;
+        let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .map_err(err)?
+            .into_rgba8();
+        arboard::Clipboard::new()
+            .map_err(err)?
+            .set_image(arboard::ImageData {
+                width: img.width() as usize,
+                height: img.height() as usize,
+                bytes: std::borrow::Cow::Owned(img.into_raw()),
+            })
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}

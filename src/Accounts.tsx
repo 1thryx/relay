@@ -1,28 +1,19 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
-  Check,
+  ChevronLeft,
   FileJson,
-  LogOut,
   ShieldCheck,
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import {
-  account,
-  ask,
-  web,
-  modal,
-  useApp,
-  native,
-  call,
-  reload,
-  toast,
-} from "./store";
-import { IconButton, useBusy } from "./ui";
-import { DriveLogo, Google } from "./Art";
+import { account, web, useApp, native, call, reload, toast } from "./store";
+import { useBusy } from "./ui";
+import { AccountList } from "./AccountList";
+import { Google } from "./Art";
 export function Accounts() {
-  const { accounts, active, configured } = useApp();
+  const { accounts, configured } = useApp();
+  const [adding, add] = useState(false);
   const [full, broad] = useState(false);
   type Download = { project: string; fingerprint: string };
   const [recent, found] = useState<Download | null>(null);
@@ -47,35 +38,19 @@ export function Accounts() {
     await account("connect", "", false);
   }
   const { busy, error, run } = useBusy();
+  if (accounts.length && !adding) return <AccountList add={() => add(true)} />;
   return (
     <div className="stack accounts">
-      {accounts.map((a) => (
-        <div className="row accountRow" key={a.id}>
-          <button
-            disabled={busy}
-            className="subtle grow justify-start"
-            onClick={() => run(() => account("switch", a.id))}
-          >
-            <DriveLogo />
-            <span className="left flex-1 truncate">
-              {a.email || a.name}
-              <small>{a.full ? "Full Drive" : "Relay files only"}</small>
-            </span>
-            {a.id === active && <Check size={16} />}
-          </button>
-          <IconButton
-            icon={LogOut}
-            title="Disconnect"
-            click={() =>
-              ask(
-                "Disconnect account?",
-                "Relay will remove the local credential and cached previews. Drive files and local history stay in place. Revoke access separately in your Google Account.",
-                () => account("disconnect", a.id),
-              )
-            }
-          />
-        </div>
-      ))}
+      {accounts.length > 0 && (
+        <button
+          className="subtle self-start"
+          onClick={() => add(false)}
+          disabled={busy}
+        >
+          <ChevronLeft />
+          Back to accounts
+        </button>
+      )}
       {!configured && recent ? (
         <>
           <div className="group stack">
@@ -219,7 +194,7 @@ export function Accounts() {
           Check Downloads again
         </button>
       )}
-      {native ? (
+      {accounts.length ? null : native ? (
         <button
           className={configured || recent ? "subtle" : "primary"}
           disabled={busy}

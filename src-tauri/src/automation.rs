@@ -25,6 +25,13 @@ struct Rule {
     copy: bool,
     group: bool,
     daily: String,
+    interval: u64,
+    next: i64,
+    manual: bool,
+    requested: bool,
+    branch_extensions: String,
+    branch_parent: String,
+    branch_label: String,
     enabled: bool,
     count: u64,
     last: i64,
@@ -87,6 +94,7 @@ fn selected(r: &Rule, p: &Path, size: u64) -> bool {
         || matches!(
             ext.as_str(),
             "tmp"
+                | "kdbx"
                 | "part"
                 | "partial"
                 | "download"
@@ -123,7 +131,37 @@ fn selected(r: &Rule, p: &Path, size: u64) -> bool {
         _ => conditions.iter().all(|v| *v),
     }
 }
+fn branch(r: &Rule, p: &Path) -> bool {
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+    !r.branch_parent.is_empty()
+        && !ext.is_empty()
+        && r.branch_extensions
+            .split(',')
+            .any(|s| s.trim().trim_start_matches('.').eq_ignore_ascii_case(ext))
+}
 fn compile(r: &Rule) -> R<()> {
+    if !matches!(r.interval, 0 | 1 | 5 | 15 | 30 | 60 | 360 | 1440)
+        || [r.interval > 0, !r.daily.is_empty(), r.manual]
+            .into_iter()
+            .filter(|x| *x)
+            .count()
+            > 1
+    {
+        return Err("Choose one trigger.".into());
+    }
+    if !r.branch_parent.is_empty() {
+        security::id(&r.branch_parent)?;
+        if r.branch_parent == r.parent
+            || r.branch_extensions.trim().is_empty()
+            || r.branch_extensions.len() > 256
+            || r.branch_label.len() > 256
+        {
+            return Err(
+                "Choose another destination and one or more extensions for the alternate route."
+                    .into(),
+            );
+        }
+    }
     if !matches!(r.logic.as_str(), "" | "all" | "any" | "none")
         || r.rename.len() > 160
         || r.rename
@@ -146,7 +184,12 @@ fn compile(r: &Rule) -> R<()> {
     if r.copy {
         nodes.push("clipboard")
     }
-    let expected = json!({"version":1,"nodes":nodes,"edges":nodes.windows(2).collect::<Vec<_>>()});
+    let mut edges = nodes.windows(2).map(|w| [w[0], w[1]]).collect::<Vec<_>>();
+    if !r.branch_parent.is_empty() {
+        nodes.push("alternate");
+        edges.push(["filter", "alternate"]);
+    }
+    let expected = json!({"version":1,"nodes":nodes,"edges":edges});
     if r.graph != expected {
         return Err("Invalid delivery sequence. Rebuild the rule in Automations.".into());
     }
@@ -221,6 +264,15 @@ pub fn discover(source: PathBuf) -> R<Vec<PathBuf>> {
     .collect())
 }
 fn due(r: &Rule, now: chrono::DateTime<chrono::Local>) -> bool {
+    if r.requested {
+        return true;
+    }
+    if r.manual {
+        return false;
+    }
+    if r.interval > 0 {
+        return now.timestamp_millis() >= r.next;
+    }
     if r.daily.is_empty() {
         return true;
     }
@@ -276,11 +328,13 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
         let matches = scan(&r)?;
         if action == "preview" {
             return Ok(
-                json!({"count":matches.len(),"sample":matches.values().take(4).map(|(p,_)|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>()}),
+                json!({"count":matches.len(),"alternate":matches.values().filter(|(p,_)|branch(&r,p)).count(),"sample":matches.values().take(4).map(|(p,_)|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>()}),
             );
         }
         r.id = uuid();
         r.enabled = true;
+        r.requested = false;
+        r.next = 0;
         r.count = 0;
         r.last = 0;
         r.day.clear();
@@ -297,16 +351,28 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
     let mut rules = read(&s, &uid)?;
     match action {
         "list" => return Ok(visible(&rules)),
-        "create" => rules.push(candidate.unwrap()),
-        "pause" | "resume" | "delete" => {
+        "create" => {
+            let item = candidate.unwrap();
+            if crate::sync::overlaps(&s, &item.source)? {
+                return Err("Choose a folder outside saved sync pairs.".into());
+            }
+            rules.push(item)
+        }
+        "pause" | "resume" | "delete" | "run" => {
             let i = rules
                 .iter()
                 .position(|r| input["id"] == r.id)
                 .ok_or("Rule no longer available.")?;
             if action == "delete" {
                 rules.remove(i);
+            } else if action == "run" {
+                if !rules[i].enabled {
+                    return Err("Resume this rule first.".into());
+                }
+                rules[i].requested = true;
             } else {
                 rules[i].enabled = action == "resume";
+                rules[i].requested = false;
             }
         }
         _ => return Err("Unknown action.".into()),
@@ -347,7 +413,13 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
         let Some(r) = all.iter_mut().find(|r| r.id == rule.id && r.enabled) else {
             continue;
         };
-        let old = (r.warning.clone(), r.day.clone(), r.seen.len());
+        let old = (
+            r.warning.clone(),
+            r.day.clone(),
+            r.seen.len(),
+            r.requested,
+            r.next,
+        );
         let mut jobs = vec![];
         let result = (|| -> R<()> {
             let current = snapshot?;
@@ -391,12 +463,38 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                 }) {
                     return Err("A file changed while scanning. Retrying.".into());
                 }
-                jobs = queue::plan_watch(&s, uid, paths, opts)?;
+                let (alternate, primary): (Vec<_>, Vec<_>) =
+                    paths.into_iter().partition(|p| branch(r, p));
+                if !primary.is_empty() {
+                    jobs = queue::plan_watch(&s, uid, primary, opts)?;
+                }
+                let primary_len = jobs.len();
+                if !alternate.is_empty() {
+                    jobs.extend(queue::plan_watch(
+                        &s,
+                        uid,
+                        alternate,
+                        queue::Options {
+                            parent: r.branch_parent.clone(),
+                            group: String::new(),
+                            copy: false,
+                            access: drive::Access {
+                                role: "private".into(),
+                                emails: vec![],
+                            },
+                            media: Val::Null,
+                        },
+                    )?);
+                }
                 if jobs.iter().filter(|j| j.kind == "upload").count() != ready.len() {
                     return Err("Folder changed. Retrying.".into());
                 }
                 if !r.rename.is_empty() {
-                    for (i, j) in jobs.iter_mut().filter(|j| j.kind == "upload").enumerate() {
+                    for (i, j) in jobs[..primary_len]
+                        .iter_mut()
+                        .filter(|j| j.kind == "upload")
+                        .enumerate()
+                    {
                         j.name = output_name(&r.rename, &j.name, r.count + i as u64 + 1)?;
                     }
                 }
@@ -405,6 +503,12 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                 }
                 r.count += ready.len() as u64;
                 r.last = now();
+            }
+            if complete {
+                r.requested = false;
+                if r.interval > 0 {
+                    r.next = now() + r.interval as i64 * 60000
+                }
             }
             if !r.daily.is_empty() && complete {
                 r.day = now_local.date_naive().to_string()
@@ -423,7 +527,15 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
             queue::commit(&s, app, jobs, Some((key(uid), json!(all))))?;
             let _ =
                 s.db.log(uid, &title, &format!("Automation queued {count} tasks"));
-        } else if old != (r.warning.clone(), r.day.clone(), r.seen.len()) {
+        } else if old
+            != (
+                r.warning.clone(),
+                r.day.clone(),
+                r.seen.len(),
+                r.requested,
+                r.next,
+            )
+        {
             s.db.write(&key(uid), json!(all))?
         }
     }
@@ -469,6 +581,28 @@ mod tests {
         );
     }
     #[test]
+    fn trigger_and_secondary_route() {
+        let mut r = Rule {
+            manual: true,
+            branch_extensions: "pdf, jpg".into(),
+            branch_parent: "private".into(),
+            ..Default::default()
+        };
+        let t = chrono::Local::now();
+        assert!(!due(&r, t));
+        r.requested = true;
+        assert!(due(&r, t));
+        assert!(branch(&r, Path::new("Photo.JPG")));
+        assert!(!branch(&r, Path::new("Photo.png")));
+        r.manual = false;
+        r.requested = false;
+        r.interval = 15;
+        r.next = t.timestamp_millis() + 900000;
+        assert!(!due(&r, t));
+        r.next = 0;
+        assert!(due(&r, t));
+    }
+    #[test]
     fn daily_only_runs_once_after_the_selected_time() {
         let clock = chrono::Local::now();
         let mut rule = Rule {
@@ -504,6 +638,7 @@ mod tests {
     }
     #[test]
     fn filters_and_protects_secrets() {
+        assert!(!eligible(Path::new("Keys.KDBX")));
         let r = Rule {
             contains: "cut".into(),
             extensions: ".mp4, MOV".into(),

@@ -1,6 +1,8 @@
+import { Avatar } from "./AccountList";
 import { useLayoutEffect, useRef } from "react";
 import {
   Camera,
+  ShieldCheck,
   ArrowRightLeft,
   Activity,
   ChevronDown,
@@ -80,6 +82,7 @@ export const icons = [
   Search,
   ArrowRightLeft,
   Camera,
+  ShieldCheck,
 ];
 export function Titlebar() {
   const { settings, back, forward, page, trail, search } = useApp();
@@ -239,14 +242,18 @@ export function Sidebar() {
     <aside className={"side " + (settings.collapsed ? "collapsed" : "")}>
       <button
         className="account"
-        title={account?.email || "Connect Google Drive"}
+        title={
+          account ? "Switch account · " + account.email : "Connect Google Drive"
+        }
         onClick={() => modal("account")}
       >
         <div className="driveLogo">
-          <DriveLogo size={22} />
+          {account ? <Avatar profile={account} /> : <DriveLogo size={22} />}
         </div>
         <span className="flex-1 min-w-0">
-          <b className="truncate">{account?.name || "Google Drive"}</b>
+          <b className="truncate">
+            {account?.alias || account?.name || "Google Drive"}
+          </b>
           <small className="truncate">
             {account?.email || "Not connected"}
           </small>

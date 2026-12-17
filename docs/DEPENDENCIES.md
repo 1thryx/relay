@@ -1,4 +1,4 @@
-# Dependency notices for Relay 0.4.0
+# Dependency notices for Relay 0.5.0
 
 These tables use package-lock.json and Cargo metadata for the Windows GNU target. They include build-time components and optional packages. The [collected notices](THIRD-PARTY-NOTICES.txt) reproduce the license and notice files found at package roots for installed runtime npm packages and resolved Windows crates. Identical texts are grouped. Consult upstream for embedded resources and missing notices. This inventory does not grant redistribution rights or establish commercial clearance.
 
@@ -43,11 +43,13 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | Package | Version | Declared license |
 | --- | --- | --- |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
+| aes | 0.9.4 | MIT OR Apache-2.0 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause |
 | anyhow | 1.0.105 | MIT OR Apache-2.0 |
 | arboard | 3.7.0 | MIT OR Apache-2.0 |
+| arrayvec | 0.7.9 | MIT OR Apache-2.0 |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
 | autocfg | 1.5.2 | Apache-2.0 OR MIT |
 | base64 | 0.22.1 | MIT OR Apache-2.0 |
@@ -55,7 +57,10 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | bit-set | 0.11.1 | Apache-2.0 OR MIT |
 | bit-vec | 0.10.2 | Apache-2.0 OR MIT |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
+| blake2b_simd | 1.0.5 | MIT |
 | block-buffer | 0.12.2 | MIT OR Apache-2.0 |
+| block-modes | 0.9.1 | MIT OR Apache-2.0 |
+| block-padding | 0.4.2 | MIT OR Apache-2.0 |
 | brotli | 9.1.6 | BSD-3-Clause AND MIT |
 | brotli-decompressor | 6.4.2 | BSD-3-Clause/MIT |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
@@ -66,14 +71,19 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | cargo-platform | 0.3.3 | MIT OR Apache-2.0 |
 | cargo_metadata | 0.23.1 | MIT |
 | cargo_toml | 1.0.1 | Apache-2.0 OR MIT |
+| cbc | 0.2.1 | MIT OR Apache-2.0 |
 | cc | 1.14.0 | MIT OR Apache-2.0 |
 | cfb | 0.14.0 | MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 |
 | chrono | 0.4.46 | MIT OR Apache-2.0 |
+| cipher | 0.5.2 | MIT OR Apache-2.0 |
 | clipboard-win | 5.5.0 | BSL-1.0 |
+| cmov | 0.5.4 | Apache-2.0 OR MIT |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT |
+| constant_time_eq | 0.4.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | cookie | 0.18.4 | MIT OR Apache-2.0 |
+| cpubits | 0.1.1 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.2 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 |
@@ -82,6 +92,7 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | cssparser | 0.38.0 | MPL-2.0 |
 | cssparser-macros | 0.7.1 | MPL-2.0 |
 | ctor | 1.0.15 | Apache-2.0 OR MIT |
+| ctutils | 0.4.9 | Apache-2.0 OR MIT |
 | darling | 0.24.1 | MIT |
 | darling_core | 0.24.1 | MIT |
 | darling_macro | 0.24.1 | MIT |
@@ -130,6 +141,9 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |
 | hashlink | 0.10.0 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
+| hex | 0.4.3 | MIT OR Apache-2.0 |
+| hex-literal | 1.1.0 | MIT OR Apache-2.0 |
+| hmac | 0.13.0 | MIT OR Apache-2.0 |
 | html5ever | 0.40.1 | MIT OR Apache-2.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 |
 | http-body | 1.1.0 | MIT |
@@ -154,10 +168,12 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | indexmap | 1.9.3 | Apache-2.0 OR MIT |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT |
 | infer | 0.22.0 | MIT |
+| inout | 0.2.6 | MIT OR Apache-2.0 |
 | ipnet | 2.12.3 | MIT OR Apache-2.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
 | json-patch | 5.0.0 | MIT/Apache-2.0 |
 | jsonptr | 0.8.2 | MIT OR Apache-2.0 |
+| keepass | 0.18.9 | MIT |
 | keyboard-types | 0.7.0 | MIT OR Apache-2.0 |
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 |
 | libc | 0.2.191 | MIT OR Apache-2.0 |
@@ -215,15 +231,18 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | reqwest | 0.13.5 | MIT OR Apache-2.0 |
 | rfd | 0.18.0 | MIT |
 | rusqlite | 0.37.0 | MIT |
+| rust-argon2 | 3.0.0 | MIT/Apache-2.0 |
 | rustc-hash | 2.1.5 | Apache-2.0 OR MIT |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 |
+| salsa20 | 0.11.0 | MIT OR Apache-2.0 |
 | same-file | 1.0.6 | Unlicense/MIT |
 | schannel | 0.1.31 | MIT |
 | schemars | 0.8.22 | MIT |
 | schemars_derive | 0.8.22 | MIT |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 |
+| secrecy | 0.10.3 | Apache-2.0 OR MIT |
 | selectors | 0.41.0 | MPL-2.0 |
 | semver | 1.0.28 | MIT OR Apache-2.0 |
 | serde | 1.0.230 | MIT OR Apache-2.0 |
@@ -297,6 +316,7 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | tracing-core | 0.1.37 | MIT |
 | tray-icon | 0.27.0 | MIT OR Apache-2.0 |
 | try-lock | 0.2.5 | MIT |
+| twofish | 0.8.0 | MIT OR Apache-2.0 |
 | typeid | 1.0.3 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | unicase | 2.10.0 | MIT OR Apache-2.0 |
@@ -348,6 +368,7 @@ These tables use package-lock.json and Cargo metadata for the Windows GNU target
 | zerofrom | 0.1.8 | Unicode-3.0 |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT |
+| zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
 | zerotrie | 0.2.5 | Unicode-3.0 |
 | zerovec | 0.11.9 | Unicode-3.0 |
 | zerovec-derive | 0.11.7 | Unicode-3.0 |

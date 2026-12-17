@@ -383,6 +383,8 @@ pub fn window(w: &tauri::Window, event: &tauri::WindowEvent) {
             s.allowed.lock().unwrap().extend(paths.clone());
         }
         CloseRequested { api, .. } if w.label() == "main" => {
+            s.recorder.stop();
+            crate::vault::lock(w.app_handle(), &s);
             if !w.is_maximized().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
                 if let (Ok(p), Ok(sz)) = (w.outer_position(), w.inner_size()) {
                     let bounds = [p.x, p.y, sz.width as i32, sz.height as i32];

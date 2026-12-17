@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 • Windows desktop preview
+
+- Added the account chooser, local account names and colors, startup preference, reconnect identity check and account-specific command palette entries. Switching clears the old selection and reloads Drive defaults.
+- Added saved folder pairs with interval checks, extension and size filters, two scans before scheduled copies, conflict pauses and review controls.
+- Added manual and interval triggers and an alternate extension route to Automations. Exported recipes leave both destinations unbound.
+- Added an experimental Vault with local or Cloud Bridge storage, encrypted file and folder names, protected key backups, password changes, recovery codes, timed locking and optional Drive backup transfers.
+- Added monitor, rectangle and window capture options, optional audio input, pause and resume, MP4, WebM and GIF output. Added crop, resize, blur, pixelation and clipboard export for screenshots.
+- Kept profile schema 2. See [release checks and limits](docs/VALIDATION.md) before using the preview.
+
 ## 0.4.0 • Windows workspace preview
 
 - Added a configurable navigation rail, command shortcuts, portable preferences and shared Activity view for Drive transfers and cancellable local work.

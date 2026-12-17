@@ -2,6 +2,11 @@ export type Flow = {
   title: string;
   source: string;
   daily: string;
+  interval: number;
+  manual: boolean;
+  branchExtensions: string;
+  branchParent: string;
+  branchLabel: string;
   minimum: number;
   maximum: number;
   contains: string;
@@ -26,6 +31,7 @@ export function stages(d: Flow) {
     "upload",
     ...(d.public ? ["viewer"] : []),
     ...(d.copy ? ["clipboard"] : []),
+    ...(d.branchParent ? ["alternate"] : []),
   ];
 }
 export function graph(d: Flow) {
@@ -33,7 +39,9 @@ export function graph(d: Flow) {
   return {
     version: 1,
     nodes,
-    edges: nodes.slice(1).map((n, i) => [nodes[i], n]),
+    edges: nodes
+      .slice(1)
+      .map((n, i) => [n === "alternate" ? "filter" : nodes[i], n]),
   };
 }
 export function recipe(d: Flow) {
@@ -54,6 +62,8 @@ export function recipe(d: Flow) {
   return JSON.stringify(
     {
       version: 1,
+      interval: d.interval || 0,
+      manual: !!d.manual,
       title,
       daily,
       minimum,
@@ -76,6 +86,8 @@ export function parseRecipe(json: string, empty: Flow) {
   const raw = JSON.parse(json);
   if (!raw || raw.version !== 1)
     throw Error("Choose a version 1 Relay recipe.");
+  raw.interval ??= 0;
+  raw.manual ??= false;
   const safe = JSON.parse(recipe(empty));
   for (const k of Object.keys(safe)) {
     const v = raw[k];
@@ -93,6 +105,9 @@ export function parseRecipe(json: string, empty: Flow) {
     ...empty,
     ...safe,
     public: false,
+    branchParent: "",
+    branchExtensions: "",
+    branchLabel: "",
     include: false,
     source: "",
     parent: "root",

@@ -73,7 +73,7 @@ impl Db {
     }
     pub fn profiles(&self) -> R<Vec<Val>> {
         self.rows(
-            "SELECT profile FROM accounts WHERE id<>? ORDER BY rowid",
+            "SELECT json_patch(profile,coalesce((SELECT value FROM settings WHERE key='identity:'||accounts.id),'{}')) FROM accounts WHERE id<>? ORDER BY rowid",
             "",
         )
     }
@@ -105,7 +105,7 @@ impl Db {
         )?;
         let history=self.rows("SELECT json_object('at',at,'file',file,'action',action) FROM history WHERE owner=? ORDER BY at DESC LIMIT 1000",uid)?;
         Ok(
-            json!({"accounts":accounts,"active":a,"settings":self.read("prefs"),"local":self.read(&format!("local:{uid}")),"folder":self.read("download"),"transfers":transfers,"history":history,"configured":crate::auth::client().is_ok()}),
+            json!({"startupAccount":self.read("startupAccount"),"accounts":accounts,"active":a,"settings":self.read("prefs"),"local":self.read(&format!("local:{uid}")),"folder":self.read("download"),"transfers":transfers,"history":history,"configured":crate::auth::client().is_ok()}),
         )
     }
     pub fn cached(&self, user: &str, k: &str) -> Option<Vec<u8>> {

@@ -73,7 +73,7 @@ export default function GlobalSearch() {
           });
           if (ok) update((v) => [...v, ...r.files]);
           summary.push(
-            a.name +
+            (a.alias || a.name) +
               " · " +
               new Date(r.at).toLocaleString() +
               (!a.full ? " · limited access" : "") +
@@ -132,7 +132,7 @@ export default function GlobalSearch() {
     );
   }
   const names = Object.fromEntries(
-    accounts.map((a) => [a.id, a.email + " " + a.name]),
+    accounts.map((a) => [a.id, a.email + " " + a.name + " " + (a.alias || "")]),
   );
   const rows = useMemo(() => {
     try {

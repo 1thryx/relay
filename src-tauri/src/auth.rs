@@ -248,7 +248,7 @@ async fn exchange(s: &App, c: &Client, mut fields: Vec<(&str, &str)>) -> R<Val> 
     }
     .into())
 }
-pub async fn connect(s: &App, full: bool) -> R<()> {
+pub async fn connect(s: &App, full: bool, expected: Option<&str>) -> R<()> {
     let c = client()?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(err)?;
     let redirect = format!("http://{}/", listener.local_addr().map_err(err)?);
@@ -305,6 +305,12 @@ pub async fn connect(s: &App, full: bool) -> R<()> {
             .as_str()
             .ok_or("Google did not return an account ID.")?,
     )?;
+    verify_account(expected, uid)?;
+    let mut tokens = s.tokens.lock().await;
+    let _guard = s.automation.lock().unwrap();
+    if expected.is_some() {
+        crate::identities::reconnect(&s.db, uid)?;
+    }
     vault::save(
         &format!("oauth/{uid}"),
         tok["refresh_token"]
@@ -324,14 +330,25 @@ pub async fn connect(s: &App, full: bool) -> R<()> {
     s.db.conn()
         .execute("DELETE FROM scans WHERE owner=?", [uid])
         .map_err(err)?;
-    s.tokens.lock().await.insert(
+    tokens.insert(
         uid.to_string(),
         (
             tok["access_token"].as_str().unwrap().into(),
             now() + 3300000,
         ),
     );
-    s.db.write("active", json!(uid))
+    if expected.is_none() {
+        s.db.write("active", json!(uid))?;
+    }
+    Ok(())
+}
+fn verify_account(expected: Option<&str>, actual: &str) -> R<()> {
+    if expected.is_some_and(|id| id != actual) {
+        return Err(
+            "Select the same Google account to reconnect. No credentials were replaced.".into(),
+        );
+    }
+    Ok(())
 }
 pub async fn token(s: &App, uid: &str) -> R<String> {
     vault::id(uid)?;
@@ -384,10 +401,7 @@ pub async fn disconnect(s: &App, uid: &str) -> R<()> {
     s.db.conn()
         .execute("DELETE FROM usage_samples WHERE owner=?", [uid])
         .map_err(err)?;
-    if s.db.read("active") == uid {
-        s.db.write("active", Val::Null)?
-    }
-    Ok(())
+    crate::identities::clear(&s.db, uid)
 }
 #[cfg(test)]
 mod tests {
@@ -414,6 +428,12 @@ mod tests {
             "accepted"
         );
         assert!(!msg.contains("one-time-state"));
+    }
+    #[test]
+    fn reauthentication_requires_same_google_identity() {
+        assert!(verify_account(Some("personal"), "studio").is_err());
+        assert!(verify_account(Some("studio"), "studio").is_ok());
+        assert!(verify_account(None, "studio").is_ok());
     }
     #[test]
     fn pkce() {

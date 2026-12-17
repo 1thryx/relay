@@ -17,6 +17,7 @@ import {
 } from "./store";
 export const bindings: Record<string, string> = {
   "Upload files": "Ctrl+U",
+  "Switch account": "Ctrl+Shift+A",
   "Command palette": "Ctrl+K",
   "Search Drive": "Ctrl+F",
   "Select all": "Ctrl+A",
@@ -81,10 +82,14 @@ export function shortcuts(e: KeyboardEvent) {
     task(cmd("quick"));
     return;
   }
-  if (floating && action !== "Upload files") return;
+  if (floating && action !== "Switch account" && action !== "Upload files")
+    return;
   if (!action) return;
   e.preventDefault();
   switch (action) {
+    case "Switch account":
+      modal("account");
+      break;
     case "Command palette":
       modal("palette");
       break;

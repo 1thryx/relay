@@ -24,6 +24,7 @@ export const pages = [
   "Global Search",
   "Folder Sync",
   "Capture",
+  "Vault",
 ] as const;
 export type Page = (typeof pages)[number];
 export type Role = "private" | "reader" | "commenter" | "writer";
@@ -75,7 +76,13 @@ export type Job = Entry & {
   estimate: number;
 };
 export type Quota = { usage: string; limit?: string; usageInDrive?: string };
-type Profile = Entry & { email: string; full: boolean; quota: Quota };
+export type Profile = Entry & {
+  alias?: string;
+  color?: string;
+  email: string;
+  full: boolean;
+  quota: Quota;
+};
 export type History = { file: string; at: number; action: string };
 export type Collection = Entry & { files: FileItem[] };
 export const root = { id: "root", name: "My Drive" };
@@ -157,6 +164,7 @@ export type Modal =
   | "tags"
   | "confirm";
 type Snapshot = {
+  startupAccount?: string | null;
   settings: Settings;
   active: string;
   accounts: Profile[];
@@ -373,7 +381,12 @@ type Action =
     ));
 export type Listing = { files: FileItem[]; nextPageToken?: string };
 export function drive<T = FileItem>(action: Action) {
-  return call<T>("drive_action", { action });
+  const owner = get().active;
+  return call<T>("drive_action", { action, uid: owner }).then((result) => {
+    if (get().active !== owner)
+      throw Error("The account changed. Reopen the file to continue.");
+    return result;
+  });
 }
 let generation = 0;
 export async function reload() {
@@ -401,6 +414,12 @@ export async function reload() {
           copy: local.copy,
           quota: undefined,
           transferShare: undefined,
+          confirm: undefined,
+          pending: get().active ? [] : get().pending,
+          inspect: true,
+          back: [],
+          forward: [],
+          mode: "All",
           trail: [root],
           files: [],
           selected: [],
@@ -471,6 +490,12 @@ export async function account(action: string, uid = "", full = false) {
   if (!ok) return;
   await reload();
   if (action === "connect") toast("Google Drive connected");
+  if (action === "reconnect") toast("Google Drive reconnected");
+  if (action === "switch" && get().active === uid)
+    toast(
+      "Using " +
+        (get().accounts.find((a) => a.id === uid)?.email || "Google Drive"),
+    );
   if (action !== "import") {
     const pending = get().pending;
     modal();
@@ -484,6 +509,10 @@ export async function account(action: string, uid = "", full = false) {
 let picking = false;
 export async function pick(kind = "files") {
   if (picking) return;
+  if (get().page === "Vault") {
+    toast("Use Encrypt files in the unlocked vault.");
+    return;
+  }
   const owner = get().active,
     page = get().page,
     path = get().trail.at(-1)?.id,
@@ -515,6 +544,12 @@ export async function pick(kind = "files") {
   }
 }
 export async function stage(paths: string[]) {
+  if (get().page === "Vault") {
+    toast(
+      "Choose Encrypt files inside your unlocked vault. No files were sent.",
+    );
+    return;
+  }
   if (paths.some((p) => /(^|[\\/])client_secret_[^\\/]*\.json$/i.test(p))) {
     set({ pending: [], modal: "account" });
     toast("Google credentials stay local. Choose them in Connect Drive.");

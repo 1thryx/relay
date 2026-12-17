@@ -39,3 +39,22 @@ test("workflow graph is ordered and importing cannot grant access or bind creden
   assert.throws(() => parseRecipe('{"version":2}', rule));
   assert.throws(() => parseRecipe(data.replace('"all"', '"run"'), rule));
 });
+
+test("branch attaches to filter and imports cannot bind an alternate destination", () => {
+  const d = {
+    ...rule,
+    interval: 30,
+    manual: false,
+    branchParent: "private-remote",
+    branchExtensions: "pdf",
+    branchLabel: "Contracts",
+  };
+  assert.deepEqual(graph(d).edges.at(-1), ["filter", "alternate"]);
+  assert.doesNotMatch(recipe(d), /private-remote|Contracts/);
+  const imported = parseRecipe(recipe(d), d);
+  assert.equal(imported.interval, 30);
+  assert.equal(imported.branchParent, "");
+  assert.equal(imported.public, false);
+  assert.ok(!graph(imported).nodes.includes("alternate"));
+  assert.throws(() => parseRecipe(recipe({ ...d, interval: -1 }), rule));
+});

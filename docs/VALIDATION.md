@@ -1,5 +1,51 @@
 # Release checks and limitations
 
+## 0.5.0 Windows desktop preview
+
+Tested on Windows x64 on December 17, 2026. This is an unsigned development milestone toward Relay 2.0. See [how to use this build](WORKSPACE-05.md), [Vault recovery](VAULT.md) and [provider configuration](PROVIDERS.md).
+
+### Implemented and checked
+
+- **Accounts.** Verified the installed keyboard shortcut and title bar switcher, local preference controls, setup screen and the existing account's live Drive permissions. The earlier test upload was still owner-only. No sharing or scope changes were applied. A separate disposable SQLite database with two profiles exercised switching, transfer ownership, default selection, identity validation and disconnection fallback. Frontend tests cover label fallback and search with duplicate Google names.
+- **Automation and sync.** Tested interval, daily and manual timing, graph validation, secondary routing, rule import restrictions, sensitive filename filtering, stability checks, comparison decisions and conflict guards. No live rules or schedules were enabled.
+- **Vault.** Tested protected key records, password changes, recovery, incorrect passwords, invalid paths, session cancellation and a file round trip through the installed rclone with a disposable local destination. Tampering caused decryption to fail. Opened the live setup view without creating a vault in the user's profile.
+- **Capture.** Exercised rectangle validation, consent checks and real FFmpeg export of generated segments as MP4, WebM and GIF. The browser tests check PNG redaction and crop bounds. Verified the installed options and silent initial state. Tests did not record the desktop or microphone.
+- **Cloud Bridge.** Two temporary authenticated WebDAV endpoints confined to IPv4 loopback exercised the rclone operations used by the bridge. Anonymous access was rejected. A nested file survived upload, listing, folder copy, content verification, skip-existing and download. This test exercises the command layer separately from the desktop UI.
+- **Installation.** Built both NSIS and MSI, checked the NSIS checksum, MSI product version and executable payload size. GNU ld reported duplicate non-default manifests. Both embedded manifest entries matched the previous installed build. Verified a pre-update online database backup, launched the new executable in the previous installation, checked its hash against the build, and compared accounts, transfers, settings, shelves, scans, work and local index with the backup. Integrity and all seven comparisons passed. No schema changes.
+
+### Checks to reproduce
+
+Run on Windows with the [development prerequisites](../README.md#development). Install FFmpeg and the rclone tool to exercise the optional media and provider fixtures. These tests conditionally skip work if dependencies are missing.
+
+```powershell
+npm ci
+npm test
+npm audit
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo test --manifest-path src-tauri/Cargo.toml --release --locked
+npm run tauri build
+node tests/layout.mjs
+```
+
+- 31 Node tests passed with no skips. The npm audit reported zero known vulnerabilities in the npm dependency tree. TypeScript and Rust formatting checks passed.
+- 40 Rust tests passed. One process-containment helper is marked ignored for direct execution and spawned by its parent test.
+- Visit `http://127.0.0.1:14928/checks` during the last command. The run passed all 71 cases with zero reported issues at 760, 890, 1040, 1200 and 1540 pixel workspace widths plus the 380 pixel floating shelf. It includes a light theme with larger text and a two-profile account dialog. The synthetic data stays in the test harness.
+
+### Implemented features awaiting broader validation
+
+- A second real Google login, external OneDrive, Dropbox, WebDAV, S3 and other Cloud Bridge services require credentials and consent. Multi-account tests used isolated records. Live external-provider transfers, scheduled file copies, background sharing actions, Drive vault backup and recovery from downloaded copies need dedicated test accounts and files.
+- Monitor layouts, protected windows, actual audio devices, recording across suspend, Windows session locking, interrupted exports and independent backup recovery need hardware and failure testing. Vault remains experimental pending security review.
+- The executable was upgraded in place. Clean-machine installation and uninstall of each installer still need testing. Code signing requires a signing identity.
+
+### Partial or outstanding work
+
+- **Folder Sync** uses checksum comparison, stable polling and additive copies of direct children. Recursive synchronization, change feeds, automatic version replacement, mirror deletion, version retention and per-conflict actions are pending.
+- **Automations** supports a defined sequence with an optional alternative destination. Arbitrary multi-branch graphs, additional trigger and action types, and general workflow replay are pending.
+- **Cloud support** uses native Google Drive and optional rclone remotes. The unified picker manages Google accounts. Other providers still use Cloud Bridge and their separate credential configuration. Full provider parity, unified remote histories and cross-provider resumable queues are pending.
+- **Desktop tools** have format and hardware limits. Search does not provide a general semantic model. Capture does not guarantee system audio on devices without a compatible input. Local tasks and Drive transfers retain separate execution engines.
+- **Vault** requires the installed rclone tool. Backup recovery after profile loss uses standard tools and manual steps. In-app snapshot import and optional persistent unlock are pending.
+- **Outside this desktop milestone** are hosted sharing controls and file requests, commercial licensing services and signed automatic updates.
+
 ## 0.4.0 Windows workspace preview
 
 Tested on Windows x64 on December 17, 2026. The bundles are unsigned. The roadmap in [WORKSPACE.md](WORKSPACE.md) extends beyond the scope of this preview. The historical reports below concern earlier builds.

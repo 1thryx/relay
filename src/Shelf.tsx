@@ -332,8 +332,13 @@ function Workshop({ shelf }: { shelf: Desk }) {
       t.slice(0, 2).join(" ").toLowerCase().includes(search.toLowerCase()),
   );
   function change(next: Tool) {
+    if (next === "record") {
+      useApp.setState({ launchTool: "record" });
+      go("Capture");
+      return;
+    }
     select(next);
-    edit({ ...initial, duration: next === "record" ? "10" : "" });
+    edit({ ...initial, duration: "" });
     work.setState({ error: "" });
   }
   async function process() {

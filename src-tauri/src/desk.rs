@@ -141,7 +141,7 @@ pub async fn replace_file(
     queue::enqueue(&s, &app, jobs)
 }
 
-fn on_path(exe: &str) -> Option<PathBuf> {
+pub(crate) fn on_path(exe: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|p| p.is_absolute())
         .map(|p| p.join(exe))
@@ -232,7 +232,7 @@ async fn process(s: &App, op: &str, paths: Vec<PathBuf>, options: Val) -> R<Val>
     s.allowed.lock().unwrap().extend(files);
     Ok(v)
 }
-fn remote_path(remote: &str, path: &str) -> R<String> {
+pub(crate) fn remote_path(remote: &str, path: &str) -> R<String> {
     if remote.is_empty()
         || remote.starts_with(['-', ' '])
         || !remote
@@ -331,7 +331,7 @@ pub async fn cloud(
         tasks::run(&app, &s, "Cloud Bridge", label, 0, op).await
     }
 }
-async fn bridge(
+pub(crate) async fn bridge(
     s: &App,
     action: String,
     remote: String,

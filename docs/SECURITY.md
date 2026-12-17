@@ -21,7 +21,9 @@ Treat `%LOCALAPPDATA%\app.relay.drive` and its backups as private. The unencrypt
 
 ## Encrypted remotes
 
-This build supports [rclone crypt](https://rclone.org/crypt/). It does not implement a Relay vault format, Argon2id unlock, an automatic lock timer or a recovery key service.
+For Relay's experimental Vault, read the [format, risks and recovery instructions](VAULT.md). Losing both credentials or the protected key records can make all content unreadable. Back up encrypted objects, protected keys and the recovery code as described there. Account switching is a convenience inside one Windows profile. The shelves, local files, vault catalog and Cloud Bridge connections are shared by people using that Windows login.
+
+The following instructions cover separately managed [rclone crypt](https://rclone.org/crypt/) remotes in Cloud Bridge.
 
 1. Configure an ordinary remote, then create a second remote of type `crypt`. Point it at an empty private subfolder of the first. Choose standard filename encryption and directory name encryption. Generate strong independent secrets for the password and optional salt and keep both in an offline password manager.
 2. Record the exact underlying remote and path, filename encoding and encryption modes, and keep an encrypted backup of the configuration. Use [rclone configuration encryption](https://rclone.org/docs/#configuration-encryption) where supported. Password obscuring by itself provides little protection. The config can grant decryption access.

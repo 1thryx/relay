@@ -7,17 +7,20 @@ mod db;
 mod desk;
 mod download;
 mod drive;
+mod identities;
 mod media;
 mod native;
 mod preview;
 mod providers;
 mod queue;
+mod recorder;
 mod rename;
 mod security;
 mod shelf;
 mod sync;
 mod tasks;
 mod upload;
+mod vault;
 mod worker;
 use queue::Job;
 use serde_json::{json, Value as Val};
@@ -40,6 +43,8 @@ fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 struct App {
+    vault: vault::Lockbox,
+    recorder: recorder::Recorder,
     pool: tasks::Pool,
     db: db::Db,
     dir: PathBuf,
@@ -97,16 +102,16 @@ async fn account(
                 return Ok(false);
             }
         }
-        "connect" => auth::connect(&s, full).await?,
+        "connect" => auth::connect(&s, full, None).await?,
+        "reconnect" => auth::connect(&s, identities::reconnect(&s.db, &uid)?, Some(&uid)).await?,
         "switch" => {
-            if !s.db.profiles()?.iter().any(|p| p["id"] == uid) {
-                return Err("Unknown account.".into());
-            }
-            s.db.write("active", json!(uid))?
+            let _guard = s.automation.lock().unwrap();
+            identities::activate(&s.db, &uid)?;
         }
         "disconnect" => auth::disconnect(&s, security::id(&uid)?).await?,
         _ => return Err("Invalid account action.".into()),
     }
+    vault::lock(&app, &s);
     app.emit("changed", ()).map_err(err)?;
     Ok(true)
 }
@@ -324,6 +329,7 @@ fn main() {
         .setup(|a| {
             let dir = a.path().app_local_data_dir()?;
             let db = db::Db::open(&dir).map_err(std::io::Error::other)?;
+            identities::startup(&db).map_err(std::io::Error::other)?;
             let jobs = queue::restore(&db).map_err(std::io::Error::other)?;
             let http = reqwest::Client::builder()
                 .https_only(true)
@@ -349,6 +355,8 @@ fn main() {
                 .read_timeout(Duration::from_secs(90))
                 .build()?;
             a.manage(App {
+                vault: Default::default(),
+                recorder: Default::default(),
                 pool: tasks::Pool::new(&db),
                 shelf: Mutex::new(shelf::restore(&db).map_err(std::io::Error::other)?),
                 dir,
@@ -382,6 +390,8 @@ fn main() {
             if let Err(e) = native::incoming(handle, std::env::args().collect()) {
                 let _ = s.db.write("warning", json!(e));
             }
+            tauri::async_runtime::spawn(vault::monitor(handle.clone()));
+            tauri::async_runtime::spawn(sync::scheduler(handle.clone()));
             tauri::async_runtime::spawn(automation::run(handle.clone()));
             tauri::async_runtime::spawn(queue::schedule(handle.clone()));
             s.wake.notify_one();
@@ -390,9 +400,14 @@ fn main() {
         .on_window_event(native::window)
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            vault::vault_action,
+            identities::personalize,
+            recorder::recorder,
+            capture::copy_png,
             capture::canvas_image,
             capture::canvas_export,
             sync::reconcile,
+            sync::sync_pairs,
             catalog::catalog,
             catalog::local_index,
             tasks::work,

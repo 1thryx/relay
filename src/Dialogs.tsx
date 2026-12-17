@@ -25,6 +25,7 @@ import {
   set,
   get,
   account,
+  call,
   cmd,
   task,
   drive,
@@ -133,7 +134,7 @@ function PaletteDialog() {
         icon: Command,
         action: () => {
           set({ launchTool: "record" });
-          go("File Tools");
+          go("Capture");
         },
       },
       {
@@ -177,11 +178,29 @@ function PaletteDialog() {
             },
           ]
         : []),
-      ...accounts.map((a) => ({
-        name: "Switch to " + a.email,
+      {
+        name: "Lock all vaults",
+        icon: Command,
+        action: () =>
+          task(
+            call("vault_action", { action: "lock", input: {} }).then(() =>
+              toast("Vault locked"),
+            ),
+          ),
+      },
+      { name: "Unlock vault", icon: Command, action: () => go("Vault") },
+      {
+        name: "Switch account",
         icon: UserRound,
-        action: () => task(account("switch", a.id)),
-      })),
+        action: () => modal("account"),
+      },
+      ...accounts
+        .filter((a) => a.id !== active)
+        .map((a) => ({
+          name: "Switch to " + (a.alias ? a.alias + " · " : "") + a.email,
+          icon: UserRound,
+          action: () => task(account("switch", a.id)),
+        })),
       ...themes.map((t) => ({
         name: "Theme · " + t,
         icon: Palette,
@@ -724,12 +743,14 @@ function Form({ m }: { m: Modal }) {
   );
 }
 export default function Dialogs() {
-  const { modal: m, confirm, settings } = useApp(),
+  const { modal: m, confirm, settings, accounts } = useApp(),
     { busy, error, run } = useBusy();
   if (!m) return null;
   if (m === "account")
     return (
-      <Dialog title="Connect Google Drive">
+      <Dialog
+        title={accounts.length ? "Switch account" : "Connect Google Drive"}
+      >
         <Accounts />
       </Dialog>
     );

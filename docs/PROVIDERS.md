@@ -26,6 +26,10 @@ Select `s3`, choose the provider, then configure its supported credential source
 
 Choose `webdav`, enter the full HTTPS DAV endpoint from your server and select the matching vendor. Use the server username and an app-specific password when available. Verify the certificate and root folder before saving. Check the [WebDAV backend guide](https://rclone.org/webdav/) for Nextcloud, ownCloud and other endpoint formats.
 
+### SFTP
+
+Choose `sftp` in rclone. Use the server host, port and account supplied by its administrator. Set `known_hosts_file` in the advanced options to a trusted OpenSSH known-hosts file and confirm the expected host fingerprint with the server administrator. Select the authentication method your server supports. Keep private keys local. Use an isolated directory for testing. See the [SFTP connection options](https://rclone.org/sftp/).
+
 ## Check a connection
 
 Browse the remote. Send a non-sensitive test file into a private test folder. Check the file in the provider's own interface. For cross-provider copy, choose the source entry and a distinct destination. Existing names are skipped. Folder copy transfers the contents. Relay must stay open. Data may travel through this PC. Check the destination before retrying an interrupted job.

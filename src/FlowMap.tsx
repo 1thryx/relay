@@ -24,6 +24,7 @@ const icons: Record<string, typeof FolderOpen> = {
   optimize: Image,
   rename: FilePenLine,
   upload: CloudUpload,
+  alternate: CloudUpload,
   viewer: Link2,
   clipboard: Clipboard,
 };
@@ -56,10 +57,15 @@ export function FlowMap({
     optimize: "WebP / MP4",
     rename: d.rename,
     upload: d.destination,
+    alternate: d.branchExtensions + " → " + d.branchLabel,
     viewer: "Anyone with link",
     clipboard: "Copy link",
   };
-  const place = (i: number) => pos[nodes[i]] || { x: 18 + i * 170, y: 36 };
+  const place = (i: number) =>
+    pos[nodes[i]] ||
+    (nodes[i] === "alternate"
+      ? { x: 358, y: 125 }
+      : { x: 18 + i * 170, y: 36 });
   function change(p: Partial<Flow>) {
     back([...past, d].slice(-20));
     patch(p);
@@ -162,7 +168,7 @@ export function FlowMap({
               style={{ position: "absolute", pointerEvents: "none" }}
             >
               {nodes.slice(1).map((n, i) => {
-                const a = place(i),
+                const a = place(n === "alternate" ? 1 : i),
                   b = place(i + 1);
                 return (
                   <path

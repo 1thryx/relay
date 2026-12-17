@@ -1,3 +1,4 @@
+import { Recorder } from "./Recorder";
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -21,7 +22,26 @@ type Draw = {
   text: string;
   points: Point[];
 };
-function render(c: HTMLCanvasElement, base: ImageBitmap, items: Draw[]) {
+export function cropBox(c: HTMLCanvasElement, items: Draw[]) {
+  const mark = [...items].reverse().find((i) => i.op === "Crop");
+  if (!mark) return { x: 0, y: 0, w: c.width, h: c.height };
+  const a = mark.points[0],
+    b = mark.points.at(-1)!;
+  const x = Math.max(0, Math.floor(Math.min(a.x, b.x))),
+    y = Math.max(0, Math.floor(Math.min(a.y, b.y)));
+  return {
+    x,
+    y,
+    w: Math.max(0, Math.min(c.width, Math.ceil(Math.max(a.x, b.x))) - x),
+    h: Math.max(0, Math.min(c.height, Math.ceil(Math.max(a.y, b.y))) - y),
+  };
+}
+function render(
+  c: HTMLCanvasElement,
+  base: ImageBitmap,
+  items: Draw[],
+  preview = true,
+) {
   const g = c.getContext("2d", { alpha: false })!;
   g.fillStyle = "white";
   g.fillRect(0, 0, c.width, c.height);
@@ -38,7 +58,33 @@ function render(c: HTMLCanvasElement, base: ImageBitmap, items: Draw[]) {
     g.lineCap = "round";
     g.lineJoin = "round";
     g.beginPath();
-    if (op === "Redact") {
+    if (op === "Crop") {
+      g.restore();
+      continue;
+    }
+    if (
+      (op === "Pixelate" || op === "Blur") &&
+      Math.abs(w) > 1 &&
+      Math.abs(h) > 1
+    ) {
+      const x = Math.min(a.x, b.x),
+        y = Math.min(a.y, b.y),
+        dx = Math.abs(w),
+        dy = Math.abs(h);
+      const layer = document.createElement("canvas");
+      const scale = op === "Pixelate" ? Math.max(6, width * 3) : 1;
+      layer.width = Math.max(1, Math.ceil(dx / scale));
+      layer.height = Math.max(1, Math.ceil(dy / scale));
+      layer
+        .getContext("2d")!
+        .drawImage(c, x, y, dx, dy, 0, 0, layer.width, layer.height);
+      g.rect(x, y, dx, dy);
+      g.clip();
+      g.imageSmoothingEnabled = false;
+      if (op === "Blur") g.filter = "blur(" + Math.max(width, 3) + "px)";
+      g.drawImage(layer, 0, 0, layer.width, layer.height, x, y, dx, dy);
+      layer.width = 0;
+    } else if (op === "Redact") {
       g.fillStyle = "black";
       g.fillRect(
         Math.floor(Math.min(a.x, b.x)),
@@ -92,6 +138,19 @@ function render(c: HTMLCanvasElement, base: ImageBitmap, items: Draw[]) {
     }
     g.restore();
   }
+  if (preview && items.some((d) => d.op === "Crop")) {
+    const { x, y, w, h } = cropBox(c, items);
+    g.save();
+    g.fillStyle = "rgba(0,0,0,.66)";
+    g.beginPath();
+    g.rect(0, 0, c.width, c.height);
+    g.rect(x, y, w, h);
+    g.fill("evenodd");
+    g.strokeStyle = "white";
+    g.setLineDash([5, 5]);
+    g.strokeRect(x, y, w, h);
+    g.restore();
+  }
 }
 export default function Capture() {
   const [paths, items] = useState<string[]>([]),
@@ -103,7 +162,8 @@ export default function Capture() {
     [text, label] = useState(""),
     [history, change] = useState<Draw[]>([]),
     [future, forward] = useState<Draw[]>([]),
-    [saved, save] = useState("");
+    [saved, save] = useState(""),
+    [resize, scale] = useState(100);
   const canvas = useRef<HTMLCanvasElement>(null),
     drawing = useRef<Draw | null>(null),
     { run, busy, error } = useBusy();
@@ -140,6 +200,7 @@ export default function Capture() {
       new Blob([data], { type: "image/png" }),
     );
     select(p);
+    scale(100);
     image(frame);
     change([]);
     forward([]);
@@ -162,8 +223,20 @@ export default function Capture() {
     };
   };
   async function exportCopy() {
+    if (!source || !canvas.current) return;
+    const work = canvas.current;
+    const { x, y, w, h } = cropBox(work, history);
+    if (!w || !h) throw Error("Draw a larger crop or undo it.");
+    const out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round((w * resize) / 100));
+    out.height = Math.max(1, Math.round((h * resize) / 100));
+    render(work, source, history, false);
+    const g = out.getContext("2d")!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(work, x, y, w, h, 0, 0, out.width, out.height);
+    render(work, source, history);
     const png = await new Promise<Blob>((resolve, reject) =>
-      canvas.current!.toBlob(
+      out.toBlob(
         (b) => (b ? resolve(b) : reject(Error("Could not encode image."))),
         "image/png",
       ),
@@ -183,7 +256,9 @@ export default function Capture() {
           <button
             onClick={() => {
               set({ launchTool: "record" });
-              go("File Tools");
+              document
+                .querySelector(".captureOptions")
+                ?.scrollIntoView({ block: "nearest" });
             }}
           >
             <Film />
@@ -207,6 +282,7 @@ export default function Capture() {
           </button>
         </div>
       </div>
+      <Recorder open={open} />
       <p className="intro">
         Annotate a screenshot, or add a PNG and select it from your shelf.
         Exports are new images.
@@ -252,6 +328,9 @@ export default function Capture() {
               "Text",
               "Number",
               "Highlight",
+              "Blur",
+              "Pixelate",
+              "Crop",
               "Redact",
             ].map((k) => (
               <button
@@ -338,8 +417,9 @@ export default function Capture() {
             }}
           />
           <p className="intro">
-            Redact paints opaque black over the selected area. Review the
-            exported PNG before sharing. Original screenshots remain on disk.
+            Use Redact to hide secrets. Blur and pixelation may leave details
+            readable. The last crop defines the export area. Originals remain on
+            disk.
           </p>
           <div className="row flex-wrap">
             <button
@@ -349,10 +429,35 @@ export default function Capture() {
             >
               Save flattened PNG
             </button>
+            <select
+              value={resize}
+              aria-label="Export scale"
+              onChange={(e) => {
+                scale(+e.target.value);
+                save("");
+              }}
+            >
+              {[100, 75, 50, 25].map((n) => (
+                <option value={n} key={n}>
+                  {n}% size
+                </option>
+              ))}
+            </select>
             {saved && (
               <>
                 <button onClick={() => task(desk("reveal", [saved]))}>
                   Show export
+                </button>
+                <button
+                  onClick={() =>
+                    task(
+                      call("copy_png", { path: saved }).then(() =>
+                        toast("Flattened image copied"),
+                      ),
+                    )
+                  }
+                >
+                  Copy image
                 </button>
                 <button
                   onClick={() =>

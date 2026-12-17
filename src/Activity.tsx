@@ -1,3 +1,4 @@
+import { Avatar } from "./AccountList";
 import { useState, useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -54,6 +55,7 @@ export function useWork() {
 }
 export function TopActions() {
   const { work, transfers, active, accounts } = useApp();
+  const current = accounts.find((a) => a.id === active);
   const count = work.filter(live).length + transfers.filter(running).length;
   const issues = [...work, ...transfers].filter((x) =>
     ["Interrupted", "Failed"].includes(x.state),
@@ -90,11 +92,14 @@ export function TopActions() {
           set({ activityFilter: issues ? "Needs attention" : "All" });
         }}
       />
-      <IconButton
-        title={accounts.find((a) => a.id === active)?.email || "Connect Drive"}
-        icon={UserRound}
-        click={() => modal("account")}
-      />
+      <button
+        className="icon"
+        aria-label="Switch account"
+        title={current ? "Switch account · " + current.email : "Connect Drive"}
+        onClick={() => modal("account")}
+      >
+        {current ? <Avatar profile={current} /> : <UserRound size={16} />}
+      </button>
     </div>
   );
 }

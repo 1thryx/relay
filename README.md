@@ -4,6 +4,12 @@
 
 Relay is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Relay account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
 
+## Relay 0.5.0 desktop preview
+
+Click the avatar or press **Ctrl+Shift+A** to select a Google account, add another account or manage local labels, colors and startup behavior. This release also adds scheduled folder copies, alternate workflow destinations, screen recording controls, image editing and an experimental encrypted Vault. The SQLite schema stays at version 2.
+
+Start with the [0.5 guide](docs/WORKSPACE-05.md), [Vault recovery guide](docs/VAULT.md) and [test results and open work](docs/VALIDATION.md). Back up your profile before updating. Keep an independent copy of any file used with Vault.
+
 ## Relay 0.4.0 workspace preview
 
 This desktop milestone adds persistent named shelves, local bulk rename with undo, an annotation editor, more conversion formats, global search, storage snapshots, visual workflow editing and reviewed folder copies. Activity brings together local work and Drive transfers.

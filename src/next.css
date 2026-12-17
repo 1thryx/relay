@@ -1,0 +1,255 @@
+.idPanel .idLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--nav);
+  padding-right: 8px;
+  min-width: 0;
+}
+.idPanel .idLine.idCurrent {
+  border-color: color-mix(in srgb, var(--id-color) 52%, var(--line));
+  background: color-mix(in srgb, var(--id-color) 7%, var(--nav));
+}
+.idPanel .idLine .idPick {
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  padding: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  gap: 12px;
+}
+.idPanel .idLine .idPick:hover {
+  background: var(--hover);
+}
+.idBody {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+  font-size: 0.92em;
+  font-weight: 440;
+}
+.idBody b {
+  font-size: 1.08em;
+  font-weight: 615;
+}
+.idBody small {
+  white-space: normal;
+  line-height: 1.5;
+}
+.idBody svg {
+  color: var(--id-color);
+  flex: none;
+}
+.idBody progress {
+  width: 100%;
+  height: 4px;
+  margin-block: 4px 1px;
+  accent-color: var(--id-color);
+}
+.idBody progress::-webkit-progress-value {
+  background: var(--id-color);
+}
+.idAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  font-size: 1em;
+  font-weight: 675;
+  background: color-mix(in srgb, var(--id-color) 18%, var(--nav));
+  color: color-mix(in srgb, var(--id-color) 52%, var(--ink));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--id-color) 52%, transparent);
+}
+header .idAvatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.88em;
+}
+.idList {
+  display: grid;
+  gap: 9px;
+  max-height: 43vh;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.idColors button {
+  border: none;
+  border-radius: 50%;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: #101114;
+}
+.idColors button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.app .idPanel input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.idPanel .idColors {
+  padding: 3px;
+  flex-wrap: wrap;
+}
+@media (max-width: 500px) {
+  .idPanel .idLine .idPick {
+    padding: 10px;
+    gap: 8px;
+  }
+  .idPick .idAvatar {
+    display: none;
+  }
+  .idPanel .idColors {
+    gap: 9px;
+  }
+}
+.vaultKey {
+  width: min(100%, 460px);
+  margin: 24px auto;
+  gap: 15px;
+  padding: 24px;
+}
+.vaultKey code {
+  user-select: text;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  background: var(--base);
+  border-radius: 9px;
+}
+.vaultShield {
+  display: grid;
+  place-items: center;
+  color: var(--violet);
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+  background: var(--mix);
+}
+.vaultRoom .stack label {
+  font-weight: 550;
+  gap: 7px;
+}
+.vaultTag {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 13px;
+}
+.vaultTag svg {
+  color: var(--ok);
+}
+.vaultTag span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.vaultRoom details {
+  margin-block: 20px;
+}
+.vaultRoom .row select {
+  max-width: 100%;
+}
+.vaultRoom summary {
+  cursor: pointer;
+}
+.pairList,
+.savedPair,
+.pairFilters,
+.pairFilters label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pairList {
+  margin-block: 18px 26px;
+}
+.savedPair {
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--nav);
+}
+.pairFilters {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  margin-top: 12px;
+}
+.pairFilters input {
+  width: 100%;
+  min-width: 0;
+}
+.pairSchedule {
+  margin-block: 16px;
+}
+.savedPair p {
+  font-size: 0.95em;
+  line-height: 1.5;
+}
+.well summary {
+  cursor: pointer;
+}
+.recordBar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 42px;
+  z-index: 240;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 35px #0005;
+  padding: 7px 10px;
+  border-radius: 12px;
+  max-width: 95%;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.recordBar i {
+  display: block;
+  background: #ff566a;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+}
+.recordBar svg {
+  width: 16px;
+}
+.captureOptions fieldset {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 0;
+  gap: 16px;
+}
+.captureOptions select {
+  width: 100%;
+  max-width: 100%;
+}
+.captureOptions .row select {
+  width: auto;
+  flex: 1;
+  min-width: 140px;
+}
+.captureOptions input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.captureOptions {
+  margin: 16px 0;
+}
+.captureOptions summary {
+  font-weight: 550;
+}

@@ -30,22 +30,25 @@ let account={id:"fixture",name:"Studio",email:"studio@example.org",full:true,quo
 const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  set({accounts:[account],active:account.id,local:{...get().local,pins:[[root,{name:'Project files',id:'abc'}]]}})
  const x=new URLSearchParams(location.search), view=x.get("view")||"Automations";
- go(view);if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
+ go(view);if(x.has('identities'))set({modal:'account',accounts:[account,{...account,id:'second',alias:'Studio work',email:'work@example.invalid'}]});if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
  if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
- if(x.has("rule"))document.querySelector(".recipes button")?.click()
+ if(x.has("advanced"))document.querySelector("details.captureOptions summary")?.click(); if(x.has("rule"))document.querySelector(".recipes button")?.click()
 
  setTimeout(async()=>{
  let issues=[];
+ if(x.has('identities')&&document.querySelectorAll('.idPick').length!==2)issues.push('missing account switcher')
+ if(view==='Vault'&&!document.querySelector('.vaultRoom'))issues.push('missing vault')
+ if(x.has('advanced')&&!document.querySelector('.captureOptions[open]'))issues.push('missing advanced capture')
  const nav=document.querySelector('nav[aria-label=Workspace]');
  const selected=nav?.querySelector('button[aria-current=page]')?.getBoundingClientRect();
  if(selected){const frame=nav.getBoundingClientRect(); if(selected.top<frame.top-1||selected.bottom>frame.bottom+1)issues.push('active navigation clipped')}
 
  if(view==="Capture"){
    try{
-     const {render}=await import('/src/Capture.tsx')
+     const {render,cropBox}=await import('/src/Capture.tsx')
      const canvas=document.createElement('canvas');canvas.width=canvas.height=24
      const g=canvas.getContext('2d');g.fillStyle='red';g.fillRect(0,0,24,24)
-     const initial=await createImageBitmap(canvas)
+     const box=cropBox(canvas,[{op:'Crop',points:[{x:35,y:21},{x:1,y:-4}]}]); if(box.w!==23||box.h!==21||box.x!==1||box.y!==0)issues.push('crop bounds'); const initial=await createImageBitmap(canvas)
      render(canvas,initial,[{op:'Redact',color:'white',width:1,text:'',points:[{x:15,y:15},{x:5,y:5}]}])
      const out=await createImageBitmap(await new Promise(r=>canvas.toBlob(r,'image/png')))
      g.clearRect(0,0,24,24);g.drawImage(out,0,0)
@@ -54,11 +57,11 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
    }catch{issues.push("capture renderer failed")}
  }
   if(!document.querySelector(".workspace"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
- for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.statusLine','.canvasFrame','.captureStart','.settingsGrid'])for(const n of document.querySelectorAll(sel)){
+ for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.statusLine','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions'])for(const n of document.querySelectorAll(sel)){
  if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
  let b=document.querySelector('.workspace');
  if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
- const msg={view: view+(x.has('rule')?' editor':''),w:innerWidth,issues}
+ const msg={view: view+(x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
  if(parent!==window)parent.postMessage(msg,location.origin)
  },580)}
  bench()
@@ -71,7 +74,7 @@ entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.fo
 window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
 `;
 const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
-const all=[760,890,1040,1200,1540].flatMap(w=>['Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+const all=[760,890,1040,1200,1540].flatMap(w=>['Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
 all.push([380,"Drop Shelf&quick"])
 let issueCount=0
 function step(){

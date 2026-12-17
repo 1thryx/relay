@@ -52,6 +52,11 @@ const initial = (i = 0) => ({
   copy: false,
   optimize: Boolean(presets[i][3]),
   daily: String(presets[i][4]),
+  interval: 0,
+  manual: false,
+  branchExtensions: "",
+  branchParent: "",
+  branchLabel: "",
   group: false,
   parent: root.id,
   destination: root.name,
@@ -68,7 +73,11 @@ export default function Automations() {
   const [rules, setRules] = useState<Rule[]>([]),
     [draft, edit] = useState(initial()),
     [open, toggle] = useState(false),
-    [preview, show] = useState<{ count: number; sample: string[] }>();
+    [preview, show] = useState<{
+      count: number;
+      alternate?: number;
+      sample: string[];
+    }>();
   const { run, error, busy } = useBusy();
   const destinations = targets(local.destination, local.pins);
   const patch = (p: Partial<Rule>) => {
@@ -104,9 +113,13 @@ export default function Automations() {
     toggle(true);
     show(undefined);
   }
-  const summary = draft.daily
-    ? "Daily at " + draft.daily
-    : "New or changed file";
+  const summary = draft.manual
+    ? "Manual run"
+    : draft.interval
+      ? "Every " + draft.interval + " min"
+      : draft.daily
+        ? "Daily at " + draft.daily
+        : "New or changed file";
   return (
     <div className="workspace scroll bench">
       <div className="row between flex-wrap">
@@ -162,6 +175,8 @@ export default function Automations() {
                       ...initial(3),
                       title: r.title + " copy",
                       daily: r.daily,
+                      interval: r.interval || 0,
+                      manual: !!r.manual,
                       extensions: r.extensions,
                       contains: r.contains,
                       minimum: r.minimum,
@@ -176,6 +191,21 @@ export default function Automations() {
                     toggle(true);
                     show(undefined);
                   }}
+                />
+                <IconButton
+                  title="Run now"
+                  icon={Play}
+                  disabled={busy || !r.enabled}
+                  click={() =>
+                    ask(
+                      "Run " + r.title + "?",
+                      "Check for new and changed files now using the saved destinations and sharing options. Stable files are queued once.",
+                      async () => {
+                        setRules(await request("run", { id: r.id }));
+                        toast("Run requested");
+                      },
+                    )
+                  }
                 />
                 <IconButton
                   title="Delete rule"
@@ -200,10 +230,23 @@ export default function Automations() {
                 {r.optimize ? " · Compress" : ""}
                 <ChevronRight />
                 <span>{r.destination}</span>
+                {r.branchParent && (
+                  <span>
+                    {" "}
+                    · {r.branchExtensions} → {r.branchLabel}
+                  </span>
+                )}
                 {r.public ? <Link2 /> : <Lock />}
               </div>
               <small>
-                {r.daily ? "Every day at " + r.daily : "On change"} ·{" "}
+                {r.manual
+                  ? "Manual"
+                  : r.interval
+                    ? "Every " + r.interval + " min"
+                    : r.daily
+                      ? "Every day at " + r.daily
+                      : "On change"}{" "}
+                ·{" "}
                 {r.public
                   ? "Anyone with the link can view"
                   : "No new permissions"}
@@ -319,15 +362,44 @@ export default function Automations() {
               <label>
                 Run
                 <select
-                  value={draft.daily ? "day" : "change"}
+                  value={
+                    draft.manual
+                      ? "manual"
+                      : draft.interval
+                        ? "interval"
+                        : draft.daily
+                          ? "day"
+                          : "change"
+                  }
                   onChange={(e) =>
-                    patch({ daily: e.target.value === "day" ? "18:00" : "" })
+                    patch({
+                      daily: e.target.value === "day" ? "18:00" : "",
+                      manual: e.target.value === "manual",
+                      interval: e.target.value === "interval" ? 15 : 0,
+                    })
                   }
                 >
                   <option value="change">On new or changed files</option>
                   <option value="day">Once a day</option>
+                  <option value="interval">Recurring interval</option>
+                  <option value="manual">Manual only</option>
                 </select>
               </label>
+              {draft.interval > 0 && (
+                <label>
+                  Interval
+                  <select
+                    value={draft.interval}
+                    onChange={(e) => patch({ interval: +e.target.value })}
+                  >
+                    {[1, 5, 15, 30, 60, 360, 1440].map((n) => (
+                      <option key={n} value={n}>
+                        {n} minutes
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {draft.daily && (
                 <label>
                   Local time
@@ -366,7 +438,7 @@ export default function Automations() {
               </span>
               <div>
                 <small>CONDITIONS</small>
-                <h3>Match all filters</h3>
+                <h3>Filter files</h3>
               </div>
             </div>
             <div className="formgrid">
@@ -454,6 +526,10 @@ export default function Automations() {
                 onChange={(e) =>
                   patch({
                     parent: e.target.value,
+                    branchParent:
+                      e.target.value === draft.branchParent
+                        ? ""
+                        : draft.branchParent,
                     destination: e.target.selectedOptions[0].text,
                   })
                 }
@@ -466,9 +542,49 @@ export default function Automations() {
               </select>
             </label>
             <small>
-              Pin a Drive folder to add it here. Files go into one destination
-              and inherit its permissions.
+              Files inherit permissions from the chosen destination. Pin Drive
+              folders to add destinations.
             </small>
+            <label className="field">
+              Alternate route for matching extensions
+              <select
+                value={draft.branchParent}
+                onChange={(e) =>
+                  patch({
+                    branchParent: e.target.value,
+                    branchLabel: e.target.selectedOptions[0].text,
+                  })
+                }
+              >
+                <option value="">No alternate route</option>
+                {destinations
+                  .filter((v) => v.id !== draft.parent)
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {draft.branchParent && (
+              <>
+                <label className="field">
+                  Route these extensions
+                  <input
+                    placeholder="pdf, docx"
+                    value={draft.branchExtensions}
+                    onChange={(e) =>
+                      patch({ branchExtensions: e.target.value })
+                    }
+                  />
+                </label>
+                <small>
+                  Files passing the filters with these extensions go to{" "}
+                  {draft.branchLabel} unchanged, with no new link permissions.
+                  Actions below apply to the main route only.
+                </small>
+              </>
+            )}
             {(
               [
                 [
@@ -523,6 +639,13 @@ export default function Automations() {
                       draft.source +
                       " → " +
                       draft.destination +
+                      (draft.branchParent
+                        ? ". Alternate route for " +
+                          draft.branchExtensions +
+                          " to " +
+                          draft.branchLabel +
+                          " with inherited permissions"
+                        : "") +
                       ". " +
                       (draft.include
                         ? "Existing matches will also upload. "
@@ -545,6 +668,9 @@ export default function Automations() {
           {preview && (
             <div className="well">
               {preview.count} matches now ·{" "}
+              {preview.alternate
+                ? preview.alternate + " via alternate route · "
+                : ""}
               {draft.include
                 ? "Included on first run"
                 : "Skipped until changed"}

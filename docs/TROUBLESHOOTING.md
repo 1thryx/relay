@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## Account, automation and Vault checks
+
+- **The wrong Drive appears after restart.** Open the avatar menu, select the settings button beside the starred account and clear its startup preference. Save. If Google asks for the wrong login on reconnect, cancel and choose the original email.
+- **The other account cannot sign in.** Check that the OAuth test user list includes that address. Use **Add Google account**. Grant only the access needed. See [Google setup](GOOGLE_SETUP.md).
+- **A folder pair is paused.** Review changed names, exclusions and potential deletions. Finish queued transfers before comparing again. Check the active account and avoid overlapping rules or sync folders.
+- **A recording lacks sound.** Use MP4 or WebM, choose an available input and test a short clip. System mix requires a compatible recording device. Minimized, protected and hardware-accelerated windows can produce blank frames.
+- **Vault cannot start.** Check the optional tools, the Windows session and access to the exact remote used when creating the vault. Avoid changing the remote mapping. Preserve all copies on authentication errors and follow [Vault recovery](VAULT.md). Closing the workspace or a long operation reaching the lock deadline can interrupt a job.
+
 ## Workspace preview
 
 - **Upgrade stops**. Quit from the tray and check disk space and permissions. Preserve the profile and see [recovery](SECURITY.md#profile-recovery). Never lower the SQLite version manually.

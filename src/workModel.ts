@@ -21,7 +21,7 @@ export const groups: Record<string, Page[]> = {
     "Shared Files",
     "Collections",
   ],
-  "Cloud storage": ["My Drive", "Cloud Bridge", "Trash"],
+  "Cloud storage": ["My Drive", "Cloud Bridge", "Vault", "Trash"],
   Productivity: ["Capture", "Global Search", "Drop Shelf", "File Tools"],
   Management: ["Folder Sync", "Automations", "Storage"],
   System: ["Uploads", "Activity"],
@@ -56,6 +56,9 @@ export const tiers = {
   migration: "Pro",
   storage: "Pro",
   advancedTools: "Pro",
+  sync: "Pro",
+  vault: "Pro",
+  accounts: "Pro",
 } as const;
 export type Entitlements = {
   enabled: (feature: keyof typeof tiers) => boolean;
@@ -66,6 +69,8 @@ const access: Partial<Record<Page, keyof typeof tiers>> = {
   Automations: "automation",
   "Cloud Bridge": "migration",
   Storage: "storage",
+  "Folder Sync": "sync",
+  Vault: "vault",
   "File Tools": "advancedTools",
 };
 export function available(page: Page, license: Entitlements = development) {

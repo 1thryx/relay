@@ -1,5 +1,7 @@
 # Relay 0.4.0 workspace guide
 
+For account switching, alternate delivery routes, scheduled copies, expanded capture and encrypted storage, follow the [0.5.0 guide](WORKSPACE-05.md).
+
 Use the same Google account, destination and access controls as in Quick Share. New PCs need their own sign-in and [local tools](DESKTOP.md#local-tools-on-a-new-pc). Keep the profile and tool outputs off GitHub.
 
 ## Prepare a delivery

@@ -1,3 +1,4 @@
+import { RecordingStatus } from "./Recorder";
 import { lazy, Suspense, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { MotionConfig, motion } from "motion/react";
@@ -24,6 +25,8 @@ import { Waiting, Notice } from "./ui";
 import Quick from "./Quick";
 import Activity, { Status, useWork } from "./Activity";
 import "./workspace.css";
+import "./next.css";
+const Vault = lazy(() => import("./Vault"));
 const Capture = lazy(() => import("./Capture"));
 const Sync = lazy(() => import("./Sync"));
 const GlobalSearch = lazy(() => import("./GlobalSearch"));
@@ -113,6 +116,7 @@ function App() {
         style={style}
       >
         <Titlebar />
+        <RecordingStatus />
         <div className="shell">
           {!floating && <Sidebar />}
           <main>
@@ -140,6 +144,8 @@ function App() {
                   <Waiting />
                 ) : page === "Drop Shelf" || page === "File Tools" ? (
                   <Shelf key={active} />
+                ) : page === "Vault" ? (
+                  <Vault key={active} />
                 ) : page === "Capture" ? (
                   <Capture />
                 ) : page === "Folder Sync" ? (
@@ -155,13 +161,13 @@ function App() {
                 ) : page === "Cloud Bridge" ? (
                   <CloudBridge />
                 ) : floating || page === "Quick Share" ? (
-                  <Quick />
+                  <Quick key={active} />
                 ) : page === "Settings" ? (
                   <Settings />
                 ) : page === "Uploads" ? (
-                  <Transfers />
+                  <Transfers key={active} />
                 ) : (
-                  <Browser />
+                  <Browser key={active} />
                 )}
               </motion.div>
             </Suspense>
@@ -173,7 +179,7 @@ function App() {
             <Dialogs key={modal} />
           </Suspense>
         )}
-        {dragging && page !== "Quick Share" && (
+        {dragging && page !== "Vault" && page !== "Quick Share" && (
           <div className="veil drag">
             <Upload size={44} />
             {[
