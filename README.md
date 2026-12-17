@@ -4,7 +4,13 @@
 
 Relay is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Relay account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
 
-## New in Relay 0.3.0
+## Relay 0.4.0 workspace preview
+
+This desktop milestone adds persistent named shelves, local bulk rename with undo, an annotation editor, more conversion formats, global search, storage snapshots, visual workflow editing and reviewed folder copies. Activity brings together local work and Drive transfers.
+
+See the [workspace guide](docs/WORKSPACE-GUIDE.md), [provider setup](docs/PROVIDERS.md), [security and recovery](docs/SECURITY.md), [dependency inventory](docs/DEPENDENCIES.md) and [changelog](CHANGELOG.md). Before upgrading, quit from the tray and back up your profile. This version adds database schema 2. Use a matching backup when reverting to an older version.
+
+## Introduced in Relay 0.3.0
 
 See the [desktop guide](docs/DESKTOP.md) for the new workspaces, setup commands and limits.
 
@@ -87,6 +93,8 @@ The contract test fetches Google's published Drive discovery document without au
 `npm run dev` starts only the Vite renderer for layout work. Native operations require `npm run tauri dev` or the Windows app. Credentials belong in the native importer. For development, the two environment variables in [.env.example](.env.example) override the saved desktop client when both are present. They must match the client that issued any saved grants. No credentials are distributed.
 
 ## Source map
+
+Workspace features live in src alongside their view models. The native tasks, worker, shelf, rename, capture, catalog, sync and providers modules live under src-tauri/src. Schema changes are in src-tauri/migrations. See [audit and plan](docs/WORKSPACE.md).
 
 | Area | Source |
 | --- | --- |

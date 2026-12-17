@@ -88,8 +88,10 @@ pub fn local(s: &str) -> String {
     }
     let stem = val.split('.').next().unwrap().trim().to_uppercase();
     if matches!(&*stem, "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$")
-        || stem.starts_with("COM")
-        || stem.starts_with("LPT")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix)
+                .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
+        })
     {
         format!("_{val}")
     } else {
@@ -166,6 +168,8 @@ mod tests {
         assert!(name("..").is_err());
         assert_eq!(local("../../a:b"), "_.._a_b");
         assert_eq!(local("nul.txt"), "_nul.txt");
+        assert_eq!(local("company.csv"), "company.csv");
+        assert_eq!(local("LPT1.pdf"), "_LPT1.pdf");
         assert_eq!(local(" . . "), "download");
     }
     #[test]

@@ -42,6 +42,10 @@ export function completedLinks(jobs: Job[]) {
 }
 
 export type RenameOptions = {
+  template: string;
+  casing: string;
+  spaces: string;
+  width: number;
   prefix: string;
   find: string;
   replacement: string;
@@ -50,6 +54,10 @@ export type RenameOptions = {
   start: number;
 };
 export const initialRename: RenameOptions = {
+  template: "",
+  casing: "Original",
+  spaces: "Keep",
+  width: 2,
   prefix: "",
   find: "",
   replacement: "",
@@ -58,6 +66,17 @@ export const initialRename: RenameOptions = {
   start: 1,
 };
 export function renamePlan(files: FileItem[], opts: RenameOptions) {
+  const now = new Date(),
+    two = (n: number) => String(n).padStart(2, "0"),
+    year = String(now.getFullYear()),
+    month = two(now.getMonth() + 1),
+    day = two(now.getDate()),
+    date = [year, month, day].join("-"),
+    time = [
+      two(now.getHours()),
+      two(now.getMinutes()),
+      two(now.getSeconds()),
+    ].join("-");
   const result = files.map((f, i) => {
     const dot = f.name.lastIndexOf(".");
     const preserve =
@@ -69,17 +88,53 @@ export function renamePlan(files: FileItem[], opts: RenameOptions) {
     const base = opts.find
       ? stem.split(opts.find).join(opts.replacement)
       : stem;
-    const seq = opts.number
-      ? "-" +
-        String(i + opts.start).padStart(
-          Math.max(2, String(opts.start + files.length - 1).length),
-          "0",
-        )
-      : "";
-    const newStem = (opts.prefix + base + opts.suffix + seq).trim();
+    const number = String(i + opts.start).padStart(
+      Math.min(
+        10,
+        Math.max(opts.width || 2, String(opts.start + files.length - 1).length),
+      ),
+      "0",
+    );
+    const template = opts.template || "{original_name}";
+    const values: Record<string, string> = {
+      original_name: base,
+      number,
+      year,
+      month,
+      day,
+      date,
+      time,
+    };
+    let text = template.replace(
+      /\{(original_name|number|year|month|day|date|time)\}/g,
+      (_, k) => values[k],
+    );
+    if (opts.casing === "Uppercase") text = text.toUpperCase();
+    if (opts.casing === "Lowercase") text = text.toLowerCase();
+    if (opts.casing === "Title case")
+      text = text
+        .toLowerCase()
+        .replace(/(^|[ _-])\p{L}/gu, (c) => c.toUpperCase());
+    if (opts.spaces && opts.spaces !== "Keep")
+      text = text.replace(
+        /\s+/g,
+        opts.spaces === "Hyphens"
+          ? "-"
+          : opts.spaces === "Underscores"
+            ? "_"
+            : "",
+      );
+    const seq =
+      opts.number && !template.includes("{number}") ? "-" + number : "";
+    const newStem = (opts.prefix + text + opts.suffix + seq).trim();
     const name = newStem + ext;
     const invalid =
       !newStem ||
+      /[<>:"|?*]/.test(name) ||
+      /[. ]$/.test(name) ||
+      /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)/i.test(
+        name,
+      ) ||
       [".", ".."].includes(name) ||
       /[\\/\x00-\x1f\x7f-\x9f]/.test(name) ||
       new TextEncoder().encode(name).length > 250;
@@ -94,11 +149,11 @@ export function renamePlan(files: FileItem[], opts: RenameOptions) {
   });
   const changes = result.filter((r) => r.changed);
   const issue =
-    opts.number &&
+    (opts.number || opts.template?.includes("{number}")) &&
     (!Number.isSafeInteger(opts.start) || opts.start < 0 || opts.start > 999999)
       ? "Choose a starting number from 0 to 999999."
       : result.some((r) => r.invalid)
-        ? "Use a nonempty name without slashes, under 251 bytes."
+        ? "Use a valid Windows name under 251 bytes. Avoid reserved device names."
         : repeated && changes.length
           ? "Some names repeat. Add numbering to make them distinct."
           : "";

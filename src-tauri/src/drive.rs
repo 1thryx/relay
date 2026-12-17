@@ -75,7 +75,10 @@ pub async fn list(s: &App, u: &str, q: &str, order: &str, cursor: &str) -> R<Val
     let mut r = req(s, u, Method::GET, "files").await?.query(&[
         ("q", q),
         ("pageSize", "100"),
-        ("fields", &format!("nextPageToken,files({FIELDS})")),
+        (
+            "fields",
+            &format!("nextPageToken,incompleteSearch,files({FIELDS})"),
+        ),
         ("includeItemsFromAllDrives", "true"),
         ("orderBy", order),
     ]);

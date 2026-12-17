@@ -15,6 +15,10 @@ struct Rule {
     extensions: String,
     contains: String,
     minimum: u64,
+    maximum: u64,
+    logic: String,
+    rename: String,
+    graph: Val,
     recurse: bool,
     optimize: bool,
     public: bool,
@@ -49,6 +53,15 @@ fn visible(rules: &[Rule]) -> Val {
 pub fn regular(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & 1024 == 0)
 }
+pub fn eligible(p: &Path) -> bool {
+    selected(&Rule::default(), p, 0)
+}
+pub fn overlaps(s: &App, u: &str, p: &Path) -> R<bool> {
+    let d = p.canonicalize().map_err(err)?;
+    Ok(read(s, u)?
+        .iter()
+        .any(|r| r.source.starts_with(&d) || d.starts_with(&r.source)))
+}
 fn selected(r: &Rule, p: &Path, size: u64) -> bool {
     let name = p
         .file_name()
@@ -64,6 +77,11 @@ fn selected(r: &Rule, p: &Path, size: u64) -> bool {
         || name.starts_with("client_secret")
         || name.starts_with("credentials")
         || name.contains("secret_key")
+        || name == "rclone.conf"
+        || name.starts_with("rclone.conf.")
+        || name == "token.json"
+        || name == "id_rsa"
+        || name == "id_ed25519"
         || name == "desktop.ini"
         || name == "thumbs.db"
         || matches!(
@@ -84,12 +102,74 @@ fn selected(r: &Rule, p: &Path, size: u64) -> bool {
     {
         return false;
     }
-    size >= r.minimum.saturating_mul(1_048_576)
-        && name.contains(&r.contains.to_lowercase())
-        && (r.extensions.trim().is_empty()
-            || r.extensions
-                .split(',')
-                .any(|x| x.trim().trim_start_matches('.').eq_ignore_ascii_case(&ext)))
+    let mut conditions = Vec::new();
+    if r.minimum > 0 {
+        conditions.push(size >= r.minimum.saturating_mul(1_048_576))
+    }
+    if r.maximum > 0 {
+        conditions.push(size <= r.maximum.saturating_mul(1_048_576))
+    }
+    if !r.contains.is_empty() {
+        conditions.push(name.contains(&r.contains.to_lowercase()))
+    }
+    if !r.extensions.trim().is_empty() {
+        conditions.push(r.extensions.split(',').any(|x| {
+            !x.trim().is_empty() && x.trim().trim_start_matches('.').eq_ignore_ascii_case(&ext)
+        }))
+    }
+    match r.logic.as_str() {
+        "any" => conditions.is_empty() || conditions.iter().any(|v| *v),
+        "none" => !conditions.iter().any(|v| *v),
+        _ => conditions.iter().all(|v| *v),
+    }
+}
+fn compile(r: &Rule) -> R<()> {
+    if !matches!(r.logic.as_str(), "" | "all" | "any" | "none")
+        || r.rename.len() > 160
+        || r.rename
+            .contains(['/', '\\', ':', '<', '>', '*', '?', '|', '"'])
+        || r.rename.chars().any(char::is_control)
+    {
+        return Err("Check the filter logic and upload name.".into());
+    }
+    let mut nodes = vec!["watch", "filter"];
+    if r.optimize {
+        nodes.push("optimize")
+    }
+    if !r.rename.is_empty() {
+        nodes.push("rename")
+    }
+    nodes.push("upload");
+    if r.public {
+        nodes.push("viewer")
+    }
+    if r.copy {
+        nodes.push("clipboard")
+    }
+    let expected = json!({"version":1,"nodes":nodes,"edges":nodes.windows(2).collect::<Vec<_>>()});
+    if r.graph != expected {
+        return Err("Invalid delivery sequence. Rebuild the rule in Automations.".into());
+    }
+    Ok(())
+}
+fn output_name(template: &str, input: &str, n: u64) -> R<String> {
+    let p = Path::new(input);
+    let ext = p
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy()))
+        .unwrap_or_default();
+    let base = template
+        .replace(
+            "{date}",
+            &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        )
+        .replace("{number}", &format!("{n:03}"))
+        .replace(
+            "{original_name}",
+            &p.file_stem().unwrap_or_default().to_string_lossy(),
+        );
+    security::name(&base)?;
+    security::name(&format!("{base}{ext}")).map(str::to_owned)
 }
 type Scan = HashMap<String, (PathBuf, String)>;
 fn scan(r: &Rule) -> R<Scan> {
@@ -130,6 +210,16 @@ fn scan(r: &Rule) -> R<Scan> {
     }
     Ok(files)
 }
+pub fn discover(source: PathBuf) -> R<Vec<PathBuf>> {
+    Ok(scan(&Rule {
+        source,
+        recurse: true,
+        ..Default::default()
+    })?
+    .into_values()
+    .map(|v| v.0)
+    .collect())
+}
 fn due(r: &Rule, now: chrono::DateTime<chrono::Local>) -> bool {
     if r.daily.is_empty() {
         return true;
@@ -149,6 +239,7 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
     let mut candidate = None;
     if action == "create" || action == "preview" {
         let mut r: Rule = serde_json::from_value(input.clone()).map_err(err)?;
+        compile(&r)?;
         if !s.allowed.lock().unwrap().contains(&r.source) {
             return Err("Select a folder with Browse first.".into());
         }
@@ -172,6 +263,16 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
             return Err("Choose the actual folder, not a shortcut.".into());
         }
         r.source = dir;
+        if s.jobs.lock().unwrap().values().any(|j| {
+            !j.finished()
+                && j.download()
+                && j.path
+                    .parent()
+                    .and_then(|p| p.canonicalize().ok())
+                    .is_some_and(|d| d.starts_with(&r.source))
+        }) {
+            return Err("Wait for pending downloads to this folder first.".into());
+        }
         let matches = scan(&r)?;
         if action == "preview" {
             return Ok(
@@ -294,6 +395,11 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                 if jobs.iter().filter(|j| j.kind == "upload").count() != ready.len() {
                     return Err("Folder changed. Retrying.".into());
                 }
+                if !r.rename.is_empty() {
+                    for (i, j) in jobs.iter_mut().filter(|j| j.kind == "upload").enumerate() {
+                        j.name = output_name(&r.rename, &j.name, r.count + i as u64 + 1)?;
+                    }
+                }
                 for k in ready.iter() {
                     r.seen.insert(k.clone(), current[k].1.clone());
                 }
@@ -312,7 +418,11 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
         r.warning = result.err().unwrap_or_default();
         if !jobs.is_empty() {
             s.validate(uid)?;
+            let title = r.title.clone();
+            let count = jobs.len();
             queue::commit(&s, app, jobs, Some((key(uid), json!(all))))?;
+            let _ =
+                s.db.log(uid, &title, &format!("Automation queued {count} tasks"));
         } else if old != (r.warning.clone(), r.day.clone(), r.seen.len()) {
             s.db.write(&key(uid), json!(all))?
         }
@@ -337,6 +447,27 @@ pub async fn run(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validates_dependencies_and_conditions() {
+        let mut r = Rule {
+            minimum: 20,
+            extensions: "jpg".into(),
+            logic: "any".into(),
+            graph: json!({"version":1,"nodes":["watch","filter","upload"],"edges":[["watch","filter"],["filter","upload"]]}),
+            ..Default::default()
+        };
+        assert!(compile(&r).is_ok());
+        r.graph["edges"][1] = json!(["upload", "watch"]);
+        assert!(compile(&r).is_err());
+        assert!(selected(&r, Path::new("photo.jpg"), 10));
+        r.logic = "none".into();
+        assert!(!selected(&r, Path::new("photo.jpg"), 10));
+        assert!(!selected(&r, Path::new("client_secret.txt"), 10));
+        assert_eq!(
+            output_name("{number}-{original_name}", "name.mp4", 8).unwrap(),
+            "008-name.mp4"
+        );
+    }
     #[test]
     fn daily_only_runs_once_after_the_selected_time() {
         let clock = chrono::Local::now();

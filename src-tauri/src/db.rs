@@ -15,13 +15,39 @@ impl Db {
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=ON;",
         )
         .map_err(err)?;
-        if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-            .map_err(err)?
-            == 0
-        {
+        let version: i32 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(err)?;
+        if !(0..=2).contains(&version) {
+            return Err("This database needs a newer version of Relay.".into());
+        }
+        if version == 1 {
+            let dest = dir.join(format!("before-workspace-{}.sqlite", crate::uuid()));
+            c.execute(
+                "VACUUM INTO ?1",
+                [dest.to_str().ok_or("Invalid backup location.")?],
+            )
+            .map_err(err)?;
+            let check =
+                Connection::open_with_flags(&dest, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .map_err(err)?;
+            if check
+                .query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+                .map_err(err)?
+                != "ok"
+            {
+                return Err("Could not verify the database backup.".into());
+            }
+        }
+        if version == 0 {
             c.execute_batch(include_str!("../migrations/001_init.sql"))
                 .map_err(err)?;
         }
+        if version < 2 {
+            c.execute_batch(include_str!("../migrations/002_workspace.sql"))
+                .map_err(err)?;
+        }
+        c.execute("UPDATE work SET state='Interrupted',error='Relay exited before completion. Review outputs before trying again.',updated=? WHERE state IN ('Queued','Running')",[now()]).map_err(err)?;
         Ok(Self(Mutex::new(c)))
     }
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -112,6 +138,48 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migrates_and_recovers() {
+        let dir = std::env::temp_dir().join(crate::uuid());
+        std::fs::create_dir(&dir).unwrap();
+        let c = Connection::open(dir.join("relay.sqlite")).unwrap();
+        c.execute_batch(include_str!("../migrations/001_init.sql"))
+            .unwrap();
+        c.execute("INSERT INTO transfers VALUES('abc','u',1,'{}')", [])
+            .unwrap();
+        drop(c);
+        let db = Db::open(&dir).unwrap();
+        assert_eq!(
+            db.rows("SELECT payload FROM transfers WHERE owner=?", "u")
+                .unwrap()
+                .len(),
+            1
+        );
+        db.conn().execute("INSERT INTO work(id,kind,label,created,updated,state) VALUES('id','tool','ZIP',0,0,'Running')",[]).unwrap();
+        drop(db);
+        let db = Db::open(&dir).unwrap();
+        assert_eq!(
+            db.conn()
+                .query_row("SELECT state FROM work", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "Interrupted"
+        );
+        db.conn().execute_batch("PRAGMA user_version=9").unwrap();
+        drop(db);
+        assert!(Db::open(&dir).is_err());
+        assert_eq!(
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .filter(|e| e
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("before-workspace-"))
+                .count(),
+            1
+        );
+        std::fs::remove_dir_all(dir).unwrap()
+    }
     #[test]
     fn reopen() {
         let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

@@ -1,0 +1,143 @@
+import { createServer } from "vite";
+// Synthetic records stay inside this loopback-only test server. No production imports.
+function samplePdf() {
+  let out = "%PDF-1.5\n";
+  const offsets = [];
+  const stream =
+    "0.39 0.36 0.94 rg 25 30 250 86 re f\n1 1 1 rg 50 50 160 10 re f 50 80 130 10 re f\n";
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 150] /Resources <<>> /Contents 4 0 R >>",
+    "<< /Length " + stream.length + " >>\nstream\n" + stream + "endstream",
+  ];
+  for (const [i, o] of objs.entries()) {
+    offsets.push(out.length);
+    out += i + 1 + " 0 obj\n" + o + "\nendobj\n";
+  }
+  const offset = out.length;
+  out +=
+    "xref\n0 5\n0000000000 65535 f \n" +
+    offsets.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("") +
+    "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n" +
+    offset +
+    "\n%%EOF\n";
+  return Buffer.from(out).toString("base64");
+}
+const sim = `
+const {set,go,root,get}=await import('/src/store.ts');
+let account={id:"fixture",name:"Studio",email:"studio@example.org",full:true,quota:{usage:"1010267150",limit:"2000000000"}}
+const ready=()=>{if(!get().ready)return setTimeout(ready,10)
+ set({accounts:[account],active:account.id,local:{...get().local,pins:[[root,{name:'Project files',id:'abc'}]]}})
+ const x=new URLSearchParams(location.search), view=x.get("view")||"Automations";
+ go(view);if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
+ if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
+ if(x.has("rule"))document.querySelector(".recipes button")?.click()
+
+ setTimeout(async()=>{
+ let issues=[];
+ const nav=document.querySelector('nav[aria-label=Workspace]');
+ const selected=nav?.querySelector('button[aria-current=page]')?.getBoundingClientRect();
+ if(selected){const frame=nav.getBoundingClientRect(); if(selected.top<frame.top-1||selected.bottom>frame.bottom+1)issues.push('active navigation clipped')}
+
+ if(view==="Capture"){
+   try{
+     const {render}=await import('/src/Capture.tsx')
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=24
+     const g=canvas.getContext('2d');g.fillStyle='red';g.fillRect(0,0,24,24)
+     const initial=await createImageBitmap(canvas)
+     render(canvas,initial,[{op:'Redact',color:'white',width:1,text:'',points:[{x:15,y:15},{x:5,y:5}]}])
+     const out=await createImageBitmap(await new Promise(r=>canvas.toBlob(r,'image/png')))
+     g.clearRect(0,0,24,24);g.drawImage(out,0,0)
+     if(g.getImageData(8,8,1,1).data.join()!=='0,0,0,255'||g.getImageData(1,1,1,1).data.join()!=='255,0,0,255')issues.push('PNG redaction')
+     initial.close();out.close()
+   }catch{issues.push("capture renderer failed")}
+ }
+  if(!document.querySelector(".workspace"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
+ for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.statusLine','.canvasFrame','.captureStart','.settingsGrid'])for(const n of document.querySelectorAll(sel)){
+ if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
+ let b=document.querySelector('.workspace');
+ if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
+ const msg={view: view+(x.has('rule')?' editor':''),w:innerWidth,issues}
+ if(parent!==window)parent.postMessage(msg,location.origin)
+ },580)}
+ bench()
+};ready()
+`;
+const data = `
+window.relayPDF=Uint8Array.from(atob("${samplePdf()}"),c=>c.charCodeAt(0)).buffer;
+const entries=Array.from({length:22},(_,i)=>({name:['Storyboard.png','Social preview.mp4','Delivery notes.pdf','Album.zip','Screenshot.png','Notes.md'][i%6],id:'i'+i,parents:['folder'],modifiedTime:i%3===0?"2025-01-01":"2026-12-16",mimeType:['image/png','video/mp4','application/pdf','application/zip','image/png','text/markdown'][i%6],size:String([15014080,44058257,2003558,35532729,15014080,88925][i%6]),md5Checksum:i%6===0||i%6===4?'same':'unique'+i}))
+entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.folder"})
+window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
+`;
+const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
+const all=[760,890,1040,1200,1540].flatMap(w=>['Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+all.push([380,"Drop Shelf&quick"])
+let issueCount=0
+function step(){
+ if(!all.length){document.getElementById('status').innerText+='Total issues '+issueCount;return;}
+ let [w,v]=all.shift(),iframe=document.createElement('iframe');iframe.width=w;iframe.height=w===380?470:600;iframe.style='position:absolute;left:-3000px;top:0;border:none';iframe.src='/?view='+v;
+ onmessage=({data,origin})=>{if(origin!==location.origin||!data.issues)return;let d=data;document.getElementById('status').innerText+=d.w+' '+d.view+' '+(d.issues.join(', ')||'OK')+'\\n';issueCount+=d.issues.length;iframe.remove();step()}
+ document.body.append(iframe)
+}step()</script>`;
+const server = await createServer({
+  root: process.cwd(),
+  server: {
+    port: 14928,
+    host: "127.0.0.1",
+    strictPort: true,
+    watch: null,
+    hmr: false,
+  },
+  plugins: [
+    {
+      name: "desktop-only-fixtures",
+      enforce: "pre",
+      transform(code, id) {
+        if (id.endsWith("/src/Capture.tsx"))
+          return code.replace("function render(", "export function render(");
+        if (id.endsWith("/src/Storage.tsx"))
+          return code
+            .replace("!active || !native", "!active")
+            .replace(
+              /const off = listen[\s\S]*?async function build/,
+              "const off=Promise.resolve(()=>{});async function build",
+            );
+        if (id.endsWith("/src/GlobalSearch.tsx"))
+          return code.replaceAll("if (!native) return;", "");
+        if (id.endsWith("/src/store.ts"))
+          return code
+            .replaceAll("\r\n", "\n")
+            .replace(
+              "return invoke<T>(name, { uid: get().active, ...data });",
+              "return {} as T;",
+            )
+            .replace(
+              "if (!native)\n    throw Error(",
+              'if(name==="preview_file")return window.relayPDF as T;if(name==="drive_action")return {storageQuota:{usage:"1010267150",limit:"2000000000"}} as T;if(name==="catalog")return {...window.relayFixtures,usage:[],at:Date.now(),partial:false,cached:true} as T;if(name==="local_index")return {files:[]} as T; if(!native)throw Error(',
+            );
+      },
+      transformIndexHtml(html) {
+        return html.replace(
+          "</body>",
+          "<script>" +
+            data +
+            '</script><script type="module">' +
+            sim +
+            "</script></body>",
+        );
+      },
+      configureServer(v) {
+        v.middlewares.use((req, res, next) => {
+          if (req.url === "/checks") {
+            res.setHeader("Content-Type", "text/html");
+            res.end(matrix);
+          } else next();
+        });
+      },
+    },
+  ],
+});
+await server.listen();
+console.log("Test views running on 14928");
+setTimeout(() => server.close().then(() => process.exit()), 1300000);

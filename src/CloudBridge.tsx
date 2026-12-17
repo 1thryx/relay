@@ -19,7 +19,8 @@ const send = <T,>(
   path = "",
   target = "",
   folder = "",
-) => call<T>("cloud", { action, remote, path, target, folder });
+  paths?: string[],
+) => call<T>("cloud", { action, remote, path, target, folder, paths });
 export default function CloudBridge() {
   const { error, run, busy } = useBusy(),
     [accounts, save] = useState<Remote[]>(),
@@ -66,7 +67,14 @@ export default function CloudBridge() {
         path +
         ". Existing files are skipped. Destination access applies.",
       async () => {
-        await send("send", remote, path);
+        await send(
+          "send",
+          remote,
+          path,
+          "",
+          "",
+          items.map((i) => i.path),
+        );
         await browse(remote, path);
         toast("Copy finished. Existing names were skipped.");
       },
@@ -76,6 +84,20 @@ export default function CloudBridge() {
     <div className="workspace scroll bench">
       <div className="row between flex-wrap">
         <h1>Cloud Bridge</h1>
+        <button
+          disabled={busy}
+          onClick={() =>
+            ask(
+              "Open provider setup?",
+              "Starts the installed rclone configuration wizard in a separate terminal. Finish sign-in there and choose Find connections.",
+              async () => {
+                await send("configure");
+              },
+            )
+          }
+        >
+          Configure providers
+        </button>
         <button disabled={busy} onClick={() => task(run(connect))}>
           <RotateCw />
           Find connections
@@ -83,7 +105,7 @@ export default function CloudBridge() {
       </div>
       <p className="intro">
         Browse configured rclone providers and copy files between them.
-        Transfers pass through this PC.
+        Transfers use this PC and may incur provider charges.
       </p>
       {!accounts?.length && (
         <div className="well bridgeSetup">
@@ -108,7 +130,8 @@ export default function CloudBridge() {
           <ol>
             <li>Use Relay’s cloud pack, or install rclone on your PATH.</li>
             <li>
-              Run <code>scripts/connect-cloud.ps1</code> from the source folder
+              Choose Configure providers or run{" "}
+              <code>scripts/connect-cloud.ps1</code>
               to connect your providers. These sign-ins are separate from
               Relay’s Google account.
             </li>
@@ -141,6 +164,13 @@ export default function CloudBridge() {
           </div>
           {remote && (
             <>
+              {accounts.find((a) => a.name === remote)?.kind === "crypt" && (
+                <p className="notice30">
+                  Encrypted remote · Sending here uses your rclone crypt
+                  settings. Exporting or copying from here decrypts content. A
+                  regular destination receives readable files.
+                </p>
+              )}
               <div className="row between flex-wrap">
                 <button
                   disabled={busy || !path}
@@ -174,6 +204,29 @@ export default function CloudBridge() {
                   <h3 className="truncate">
                     Copy {chosen.Name} {chosen.IsDir ? "contents" : ""}
                   </h3>
+                  {!chosen.IsDir && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        ask(
+                          "Export a readable local copy?",
+                          chosen.Name +
+                            " will be saved in Relay’s local workshop. This decrypts items from encrypted remotes.",
+                          async () => {
+                            const v = await send<{ files: string[] }>(
+                              "export",
+                              remote,
+                              full(chosen.Name),
+                            );
+                            await desk("reveal", v.files);
+                            toast("Export saved. Find it in Activity.");
+                          },
+                        )
+                      }
+                    >
+                      Export to this PC
+                    </button>
+                  )}
                   <div className="formgrid">
                     <label>
                       Destination provider
@@ -203,7 +256,12 @@ export default function CloudBridge() {
                     disabled={busy || !target || target === remote}
                     onClick={() =>
                       ask(
-                        "Copy to " + target + "?",
+                        (accounts.find((a) => a.name === remote)?.kind ===
+                        "crypt"
+                          ? "Decrypt and copy to "
+                          : "Copy to ") +
+                          target +
+                          "?",
                         full(chosen.Name) +
                           " → " +
                           target +

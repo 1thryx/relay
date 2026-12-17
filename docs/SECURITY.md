@@ -1,0 +1,35 @@
+# Privacy, storage and recovery
+
+## Trust boundaries
+
+Relay runs as the signed-in Windows user. Google OAuth uses browser consent, state, PKCE and a loopback callback. The Rust backend holds credentials. Imported desktop client details, Google refresh credentials and resumable upload endpoints use Windows Credential Manager. Disconnect a Google account from Relay and revoke external access in the account's security settings if necessary. Cloud Bridge uses a separate rclone configuration. [Provider setup](PROVIDERS.md) describes that boundary.
+
+File pickers and drops authorize local paths for operations. Review the effect of a scheduled action before enabling it. Use dedicated inputs. Hidden entries and common credential filenames are filtered in automated scans, but file contents can still be sensitive. Folder sharing can expose newly uploaded files. Never point a rule at a browser profile, key store, application data, or a folder containing client secrets.
+
+Tool processes run outside the UI. Windows job containment supports cancellation of child processes. It does not sandbox a decoder against hostile inputs. Update local tools before processing untrusted archives or media. Job history records status, labels, sizes and references to outputs. Avoid sensitive names. The queue does not save a replayable copy of local tool passwords, command arguments or extracted text.
+
+## Local data
+
+Treat `%LOCALAPPDATA%\app.relay.drive` and its backups as private. The unencrypted SQLite database includes account metadata, transfer locations, shelves, rename records, settings, Drive snapshots and optional local search text. Workshop files, capture originals and exported PNGs are ordinary files. Keep the Windows account and disk protected. Clearing a shelf, history or an index cannot guarantee forensic erasure. Do not put these directories, credentials or configuration files in source control.
+
+## Profile recovery
+
+1. Finish transfers and quit Relay from the tray. Back up the whole private profile to protected storage, including any SQLite journal, WAL and SHM files. Confirm available space and the backup before upgrading. Credential Manager entries are separate and may require sign-in on a different machine.
+2. Opening a version 1 database with this build creates and checks a standalone `before-workspace-*.sqlite` backup before applying the version 2 migration. A newer unknown database version stops startup. The migration adds tables without removing prior account or transfer records.
+3. To recover, quit Relay and preserve the current profile separately. Restore a consistent backup of the profile with the matching application version. To use a standalone SQLite backup, restore a **copy** as `relay.sqlite` in a separate clean profile directory. Keep old WAL and SHM files with the original database. Never mix snapshots or replace a live database. If the profile path is a junction, preserve the junction and verify its target.
+4. Start offline first. Check accounts, rules, paths and queued transfers before reconnecting. Reauthorize providers if needed. A database restore cannot reverse uploads, shares, remote changes or file renames.
+
+## Encrypted remotes
+
+This build supports [rclone crypt](https://rclone.org/crypt/). It does not implement a Relay vault format, Argon2id unlock, an automatic lock timer or a recovery key service.
+
+1. Configure an ordinary remote, then create a second remote of type `crypt`. Point it at an empty private subfolder of the first. Choose standard filename encryption and directory name encryption. Generate strong independent secrets for the password and optional salt and keep both in an offline password manager.
+2. Record the exact underlying remote and path, filename encoding and encryption modes, and keep an encrypted backup of the configuration. Use [rclone configuration encryption](https://rclone.org/docs/#configuration-encryption) where supported. Password obscuring by itself provides little protection. The config can grant decryption access.
+3. Use only the crypt remote in Relay to send private files. Inspect a throwaway file on the underlying remote, then retrieve it through crypt and compare SHA-256 with the original. Confirm recovery on a separate profile before relying on it. Plaintext exports are sensitive.
+4. To recover, reconnect the underlying storage and recreate the crypt connection using the identical path, settings, password and salt. Restore to an empty directory and verify copies before touching originals. Lost secrets cannot be reset by Relay.
+
+The format and key derivation belong to rclone. Its standard format uses scrypt and authenticated blocks. Object sizes, counts, timing and parts of the directory structure can still be observable. Sending to the plain remote bypasses crypt. A local AES ZIP is a separate workflow and can expose member names.
+
+## Release status
+
+This is an unsigned development build. No automatic updater runs. Verify a trusted release checksum before manual installation. The project has no independent security audit or commercial distribution approval. Back up data and test recoverability before using it for sensitive work.

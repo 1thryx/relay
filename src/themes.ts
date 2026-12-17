@@ -23,6 +23,7 @@ export const palette = [
 export const categories = [
   "General",
   "Appearance",
+  "Navigation",
   "Google Accounts",
   "Uploads",
   "Downloads",
@@ -32,5 +33,6 @@ export const categories = [
   "Windows Integration",
   "Storage and Cache",
   "Privacy and Security",
+  "Portable settings",
   "About",
 ];

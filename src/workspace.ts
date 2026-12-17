@@ -1,11 +1,18 @@
 import { call, root, type Entry } from "./store";
 export type ShelfItem = Entry & {
   path: string;
+  stamp: string;
   size: number;
   folder: boolean;
   missing: boolean;
 };
-export type Desk = { items: ShelfItem[]; installed: boolean };
+export type Desk = {
+  undo?: number;
+  current?: string;
+  shelves?: (Entry & { count: number; pinned: number })[];
+  items: ShelfItem[];
+  installed: boolean;
+};
 export const desk = (action = "status", paths: string[] = []) =>
   call<Desk>("desk", { action, paths });
 export function targets(destination: Entry, pins: Entry[][]) {

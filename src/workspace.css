@@ -1,0 +1,393 @@
+.app:not(.floatApp) header .searchbar {
+  margin-right: 0;
+  max-width: 510px;
+  flex: 1 1 420px;
+}
+.titleTools .icon {
+  gap: 3px;
+}
+.titleTools .icon small {
+  font-size: 0.8em;
+  color: var(--violet);
+}
+.app .window-actions > .icon {
+  margin-inline: 0 5px;
+}
+.side {
+  padding: 12px 10px 10px;
+  gap: 12px;
+}
+.side nav {
+  padding-right: 3px;
+  scrollbar-gutter: stable;
+}
+.railGroup {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  padding-bottom: 8px;
+}
+.side nav .railGroup > button {
+  justify-content: start;
+  background: none;
+  border-color: transparent;
+  color: var(--sub);
+  min-height: calc(var(--unit) - 4px);
+  gap: 10px;
+  font-size: 0.97em;
+  padding: 4px 10px;
+}
+.side nav .railGroup > button.chosen {
+  background: var(--mix);
+  color: var(--violet);
+  font-weight: 560;
+}
+.side nav .railGroup > button.railLabel {
+  font-size: 0.85em;
+  color: var(--muted);
+  font-weight: 580;
+  justify-content: space-between;
+  min-height: 27px;
+}
+.side nav button.railLabel svg {
+  height: 13px;
+  width: 13px;
+}
+.side.collapsed nav {
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+.side.collapsed nav .railGroup > button {
+  padding: 0;
+  justify-content: center;
+}
+.railGroup button svg {
+  flex: none;
+}
+.side .bottom {
+  gap: 3px;
+}
+.side .storage {
+  margin-bottom: 0;
+}
+.side .bottom hr {
+  margin-block: 5px;
+}
+.statusLine {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 27px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  background: var(--nav);
+  color: var(--muted);
+}
+.statusLine button {
+  color: inherit;
+  padding: 1px 3px;
+  border: 0;
+  min-height: 22px;
+  background: none;
+  font-weight: 450;
+  white-space: nowrap;
+}
+.statusLine button:hover {
+  color: var(--ink);
+}
+.statusLine .error {
+  color: var(--error);
+}
+.statusLine i {
+  width: 6px;
+  height: 6px;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.statusLine i.ok {
+  background: var(--ok);
+}
+.logRows {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.logRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.logRow b,
+.logRow small {
+  display: block;
+}
+.logRow small,
+.logRow > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.logRow p {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+@media (max-height: 720px) {
+  .side .storage p,
+  .side .bottom hr {
+    display: none;
+  }
+  .side .storage progress {
+    margin: 0;
+  }
+  .side .storage > .row {
+    margin-bottom: 1px;
+  }
+}
+@media (max-width: 970px) {
+  .titleTools button[title*="@"] {
+    display: none;
+  }
+  .app:not(.floatApp) header {
+    gap: 5px;
+  }
+  .app .brand {
+    padding-left: 12px;
+  }
+}
+@media (max-width: 840px) {
+  .titleTools button[title*="notifications"],
+  .titleTools button[title*="attention"],
+  .titleTools button[title="Connect Drive"] {
+    display: none;
+  }
+  .statusLine {
+    gap: 8px;
+  }
+  .titleTools .icon {
+    width: 29px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app * {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+.shelfChoice {
+  gap: 4px;
+  margin: 10px 0 14px;
+}
+.shelfChoice select,
+.shelfChoice input {
+  min-width: 0;
+  max-width: 320px;
+  flex: 1;
+}
+.shelfChoice .icon {
+  flex: none;
+}
+
+.localRename summary,
+.batchRename summary,
+.localRename details summary {
+  cursor: pointer;
+  color: var(--violet);
+  font-weight: 520;
+  padding: 5px 0;
+}
+.localRename .renamePreview {
+  max-height: 200px;
+}
+.localRename .renameFields,
+.batchRename .renameFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px;
+}
+.localRename input:not([type="checkbox"]),
+.localRename select,
+.batchRename select {
+  width: 100%;
+  min-width: 0;
+}
+.localRename label,
+.batchRename label {
+  min-width: 0;
+}
+.localRename input[type="checkbox"] {
+  width: 16px;
+  accent-color: var(--accent);
+}
+
+.queryHints {
+  padding: 10px 0;
+}
+.queryHints button {
+  font-size: 0.89em;
+  min-height: 27px;
+  color: var(--muted);
+  max-width: 230px;
+  overflow: hidden;
+}
+.indexPanel {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.indexPanel summary {
+  cursor: pointer;
+}
+.indexPanel .row {
+  margin-block: 10px;
+}
+.logRow button.subtle {
+  height: auto;
+}
+.logRow button.subtle > div {
+  overflow: hidden;
+}
+
+.fileMap {
+  position: relative;
+  height: 245px;
+  max-width: 900px;
+}
+.fileMap button {
+  position: absolute;
+  border: 2px solid var(--base);
+  border-radius: 5px;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  color: #101114;
+  text-align: left;
+  font-size: 0.86em;
+}
+.fileMap button:hover {
+  filter: brightness(1.12);
+}
+.fileMap span {
+  padding: 8px;
+  pointer-events: none;
+}
+.usageHistory {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 64px;
+  margin: 12px 0;
+}
+.usageHistory i {
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  flex: 1;
+  max-width: 24px;
+}
+
+.canvasFrame {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.canvasFrame summary {
+  cursor: pointer;
+  color: var(--violet);
+}
+.canvasFrame textarea {
+  width: 100%;
+  user-select: text;
+}
+.nodeSpace {
+  overflow: auto;
+  min-width: 0;
+  height: 163px;
+  background: radial-gradient(var(--soft) 0.9px, transparent 1.1px) 0 0 / 16px
+    16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  touch-action: none;
+  cursor: grab;
+}
+.flowNode {
+  position: absolute;
+  width: 137px;
+  height: 60px;
+  cursor: grab;
+  display: flex;
+  justify-content: start;
+  text-align: left;
+  padding: 10px;
+  gap: 8px;
+  background: var(--raised);
+  border-color: var(--soft);
+}
+.flowNode:after,
+.flowNode:before {
+  position: absolute;
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--violet);
+  left: -4px;
+}
+.flowNode:after {
+  left: auto;
+  right: -4px;
+}
+.flowNode svg {
+  color: var(--violet);
+  flex: none;
+}
+.flowNode b {
+  text-transform: capitalize;
+}
+.flowNode small {
+  display: block;
+  color: var(--muted);
+}
+.nodeSpace button:active {
+  cursor: grabbing;
+}
+
+.annotation {
+  margin: 15px 0;
+}
+.annotation button {
+  min-height: 30px;
+  font-size: 0.9em;
+}
+.annotation input[type="range"] {
+  width: 80px;
+}
+.annotation button[aria-pressed="true"] {
+  border-color: var(--violet);
+  background: var(--mix);
+}
+.annotationPad {
+  max-width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+  margin: auto;
+  outline: 1px solid var(--line);
+}
+.captureStart {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  border: 1px dashed var(--soft);
+  margin: 22px auto;
+  padding: 64px 12px;
+  color: var(--muted);
+  border-radius: 10px;
+}
+.captureStart svg {
+  color: var(--violet);
+}

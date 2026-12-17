@@ -4,9 +4,9 @@ use tokio::io::AsyncWriteExt;
 
 fn file_info(path: &Path) -> Val {
     let meta = path.metadata().ok();
-    json!({"path":path,"name":path.file_name().unwrap_or_default().to_string_lossy(),"size":meta.as_ref().map(|m|m.len()).unwrap_or(0),"folder":path.is_dir(),"missing":meta.is_none()})
+    json!({"path":path,"stamp":rename::stamp(path),"name":path.file_name().unwrap_or_default().to_string_lossy(),"size":meta.as_ref().map(|m|m.len()).unwrap_or(0),"folder":path.is_dir(),"missing":meta.is_none()||!valid(path)})
 }
-fn valid(path: &Path) -> bool {
+pub fn valid(path: &Path) -> bool {
     path.is_absolute() && automation::regular(path) && !auth::client_file(path)
 }
 fn interpreter(s: &App) -> PathBuf {
@@ -15,11 +15,12 @@ fn interpreter(s: &App) -> PathBuf {
 
 #[tauri::command]
 pub fn desk(app: AppHandle, s: State<'_, App>, action: String, paths: Vec<PathBuf>) -> R<Val> {
-    let mut items = s.shelf.lock().unwrap();
+    let mut guard = s.shelf.lock().unwrap();
+    let mut items = guard.clone();
     match action.as_str() {
         "status" => {
             return Ok(
-                json!({"installed":interpreter(&s).is_file(),"items":items.iter().map(|p|file_info(p)).collect::<Vec<_>>()}),
+                json!({"undo":rename::undo_count(&s.db)?,"current":shelf::current(&s.db),"shelves":shelf::list(&s.db)?,"installed":interpreter(&s).is_file(),"items":items.iter().map(|p|file_info(p)).collect::<Vec<_>>()}),
             )
         }
         "add" | "replace" => {
@@ -58,7 +59,12 @@ pub fn desk(app: AppHandle, s: State<'_, App>, action: String, paths: Vec<PathBu
         }
         _ => return Err("Unknown shelf action.".into()),
     }
-    drop(items);
+    if items.len() > 5000 {
+        return Err("Use up to 5000 references per shelf.".into());
+    }
+    shelf::persist(&s.db, &items)?;
+    *guard = items;
+    drop(guard);
     app.emit("shelf", ()).map_err(err)?;
     Ok(Val::Null)
 }
@@ -142,7 +148,40 @@ fn on_path(exe: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 #[tauri::command]
-pub async fn tool(s: State<'_, App>, op: String, paths: Vec<PathBuf>, options: Val) -> R<Val> {
+pub async fn tool(
+    app: AppHandle,
+    s: State<'_, App>,
+    op: String,
+    paths: Vec<PathBuf>,
+    options: Val,
+) -> R<Val> {
+    if op.len() > 32 || !op.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Err("Invalid tool.".into());
+    }
+    let capture = matches!(op.as_str(), "capture" | "record");
+    if capture && options["consent"] != true {
+        return Err("Confirm screen capture first.".into());
+    }
+    let bytes = {
+        let shelf = s.shelf.lock().unwrap();
+        paths
+            .iter()
+            .filter(|p| shelf.contains(p))
+            .filter_map(|p| p.metadata().ok())
+            .map(|m| m.len())
+            .sum()
+    };
+    tasks::run(
+        &app,
+        &s,
+        if capture { "Capture" } else { "File tools" },
+        &op,
+        bytes,
+        process(&s, &op, paths, options),
+    )
+    .await
+}
+async fn process(s: &App, op: &str, paths: Vec<PathBuf>, options: Val) -> R<Val> {
     if !interpreter(&s).is_file() {
         return Err("Install the local tools pack using scripts/install-tools.ps1 first.".into());
     }
@@ -166,6 +205,7 @@ pub async fn tool(s: State<'_, App>, op: String, paths: Vec<PathBuf>, options: V
  .env("TEMP",&dir).env("TMP",&dir).env_remove("RELAY_CLIENT_ID").env_remove("RELAY_CLIENT_SECRET")
  .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = cmd.spawn().map_err(err)?;
+    let _containment = worker::contain(&child)?;
     let mut input = child.stdin.take().unwrap();
     let whisper = s.dir.join("tools/whisper/whisper-cli.exe");
     let data = json!({"op":op,"files":paths,"options":options,"out":dir,"ffmpeg":on_path("ffmpeg.exe"),"whisper":if whisper.is_file(){Some(whisper)}else{on_path("whisper-cli.exe")},"models":s.dir.join("models")});
@@ -213,7 +253,9 @@ async fn rclone(s: &App, args: &[&str]) -> R<Vec<u8>> {
         on_path("rclone.exe")
             .ok_or("Install rclone and connect providers with rclone config first.")?
     };
-    let output = tokio::process::Command::new(exe)
+    let mut child = tokio::process::Command::new(exe)
+        .env_remove("RELAY_CLIENT_ID")
+        .env_remove("RELAY_CLIENT_SECRET")
         .args(args)
         .args([
             "--ask-password=false",
@@ -225,48 +267,88 @@ async fn rclone(s: &App, args: &[&str]) -> R<Vec<u8>> {
         .stdin(Stdio::null())
         .kill_on_drop(true)
         .creation_flags(0x08000000)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(err)?;
+    use tokio::io::AsyncReadExt;
+    let mut out = vec![];
+    child
+        .stdout
+        .take()
+        .ok_or("No provider output.")?
+        .take(16 * 1024 * 1024 + 1)
+        .read_to_end(&mut out)
         .await
         .map_err(err)?;
-    if !output.status.success() {
+    if out.len() > 16 * 1024 * 1024 {
+        return Err("Folder listing exceeds 16 MiB. Choose a smaller folder.".into());
+    }
+    if !child.wait().await.map_err(err)?.success() {
         return Err("rclone could not finish. Check your connection, remote paths and provider permissions.".into());
     }
-    Ok(output.stdout)
+    Ok(out)
 }
 #[tauri::command]
 pub async fn cloud(
+    app: AppHandle,
     s: State<'_, App>,
     action: String,
     remote: String,
     path: String,
     target: String,
     folder: String,
+    paths: Option<Vec<PathBuf>>,
+) -> R<Val> {
+    if action == "configure" {
+        let exe = s.dir.join("tools/rclone.exe");
+        if !exe.is_file() {
+            return Err(
+                "Install the bundled cloud pack first, or use rclone config from a terminal."
+                    .into(),
+            );
+        }
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new(exe)
+            .arg("config")
+            .env_remove("RELAY_CLIENT_ID")
+            .env_remove("RELAY_CLIENT_SECRET")
+            .creation_flags(0x10)
+            .spawn()
+            .map_err(err)?;
+        return Ok(Val::Null);
+    }
+    let label = match action.as_str() {
+        "copy" => "Copy between providers",
+        "send" => "Send shelf",
+        "export" => "Export from provider",
+        _ => "Browse",
+    };
+    let op = bridge(&s, action, remote, path, target, folder, paths);
+    if label == "Browse" {
+        op.await
+    } else {
+        tasks::run(&app, &s, "Cloud Bridge", label, 0, op).await
+    }
+}
+async fn bridge(
+    s: &App,
+    action: String,
+    remote: String,
+    path: String,
+    target: String,
+    folder: String,
+    paths: Option<Vec<PathBuf>>,
 ) -> R<Val> {
     let list = rclone(&s, &["listremotes", "--long"]).await?;
     let config = String::from_utf8_lossy(&list);
     let remotes = config
         .lines()
         .filter_map(|line| line.split_once(':'))
-        .filter_map(|(n, k)| k.split_whitespace().next().map(|kind| (n, kind)))
-        .filter(|(n, k)| {
-            remote_path(n, "").is_ok()
-                && matches!(
-                    k.trim(),
-                    "drive"
-                        | "onedrive"
-                        | "dropbox"
-                        | "box"
-                        | "s3"
-                        | "webdav"
-                        | "pcloud"
-                        | "b2"
-                        | "mega"
-                        | "google cloud storage"
-                        | "protondrive"
-                        | "crypt"
-                )
+        .filter_map(|(n, k)| {
+            remote_path(n, "").ok()?;
+            providers::remote(n, k.trim())
         })
-        .map(|(n, k)| json!({"name":n,"kind":k.trim()}))
         .collect::<Vec<_>>();
     if action == "remotes" {
         return Ok(json!(remotes));
@@ -281,6 +363,30 @@ pub async fn cloud(
                 .map_err(err)?;
         return Ok(v);
     }
+    if action == "export" && !path.trim_matches('/').is_empty() {
+        let name = path.rsplit('/').next().ok_or("Select one file.")?;
+        if name.is_empty() || security::local(name) != name || auth::client_file(Path::new(name)) {
+            return Err("This name is not safe for Windows.".into());
+        }
+        let dir = s.dir.join("workshop").join(uuid());
+        tokio::fs::create_dir_all(&dir).await.map_err(err)?;
+        let output = dir.join(name);
+        rclone(
+            s,
+            &[
+                "copyto",
+                "--ignore-existing",
+                &from,
+                output.to_str().ok_or("Invalid destination.")?,
+            ],
+        )
+        .await?;
+        if !output.is_file() || !valid(&output) {
+            return Err("No regular file was exported.".into());
+        }
+        s.allowed.lock().unwrap().insert(output.clone());
+        return Ok(json!({"files":[output]}));
+    }
     if action == "copy"
         && remote != target
         && remotes.iter().any(|r| r["name"] == target)
@@ -292,6 +398,9 @@ pub async fn cloud(
     }
     if action == "send" {
         let files = s.shelf.lock().unwrap().clone();
+        if paths.as_ref() != Some(&files) {
+            return Err("The shelf changed. Review the selection and confirm again.".into());
+        }
         if files.is_empty() || files.iter().any(|p| !valid(p) || !p.is_file()) {
             return Err("Choose only regular files on your shelf.".into());
         }

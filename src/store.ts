@@ -20,6 +20,10 @@ export const pages = [
   "Storage",
   "Cloud Bridge",
   "Settings",
+  "Activity",
+  "Global Search",
+  "Folder Sync",
+  "Capture",
 ] as const;
 export type Page = (typeof pages)[number];
 export type Role = "private" | "reader" | "commenter" | "writer";
@@ -76,6 +80,16 @@ export type History = { file: string; at: number; action: string };
 export type Collection = Entry & { files: FileItem[] };
 export const root = { id: "root", name: "My Drive" };
 export const defaults = {
+  renamePresets: [] as {
+    title: string;
+    opts: import("./features").RenameOptions;
+  }[],
+  savedQueries: [] as string[],
+  workers: 2,
+  pinned: [] as Page[],
+  hidden: [] as Page[],
+  navOrder: [] as Page[],
+  closed: [] as string[],
   theme: "Relay Dark",
   accent: "",
   font: 13,
@@ -154,6 +168,9 @@ type Snapshot = {
   warning: string;
 };
 type Store = Snapshot & {
+  launchTool?: string;
+  work: import("./workModel").Work[];
+  activityFilter: string;
   ready: boolean;
   page: Page;
   trail: Entry[];
@@ -179,6 +196,8 @@ type Store = Snapshot & {
   forward: Page[];
 };
 export const useApp = create<Store>(() => ({
+  work: [],
+  activityFilter: "All",
   settings: defaults,
   active: "",
   accounts: [],
@@ -255,6 +274,7 @@ export function go(page: Page, search = "", history = true) {
   const s = get();
   set({
     page,
+    activityFilter: "All",
     trail: [root],
     search,
     selected: [],
@@ -472,7 +492,7 @@ export async function pick(kind = "files") {
   try {
     if (
       kind !== "directory" &&
-      !["Drop Shelf", "File Tools"].includes(page) &&
+      !["Drop Shelf", "File Tools", "Capture"].includes(page) &&
       !requireUser()
     )
       return;
@@ -507,6 +527,10 @@ export async function stage(paths: string[]) {
       "Storage",
       "Automations",
       "Cloud Bridge",
+      "Activity",
+      "Global Search",
+      "Folder Sync",
+      "Capture",
     ].includes(get().page)
   ) {
     if (!["Drop Shelf", "File Tools"].includes(get().page))

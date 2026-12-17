@@ -1,4 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
 import {
+  Camera,
+  ArrowRightLeft,
+  Activity,
+  ChevronDown,
   PanelLeft,
   ChevronLeft,
   ChevronRight,
@@ -33,6 +38,8 @@ import {
   ChartPie,
   CloudCog,
 } from "lucide-react";
+import { TopActions } from "./Activity";
+import { arranged } from "./workModel";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   useApp,
@@ -69,6 +76,10 @@ export const icons = [
   ChartPie,
   CloudCog,
   Settings,
+  Activity,
+  Search,
+  ArrowRightLeft,
+  Camera,
 ];
 export function Titlebar() {
   const { settings, back, forward, page, trail, search } = useApp();
@@ -129,6 +140,7 @@ export function Titlebar() {
             <span className="truncate">Search files or run a command</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <TopActions />
         </>
       )}
       <div className="window-actions row tight" data-tauri-drag-region>
@@ -176,6 +188,32 @@ export function Sidebar() {
   const account = accounts.find((a) => a.id === active),
     q = quota || account?.quota;
   const count = transfers.filter(running).length;
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const container = nav.current;
+    if (!container) return;
+    const reveal = () => {
+      const row = container.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!row) return;
+      const target = row.getBoundingClientRect(),
+        bounds = container.getBoundingClientRect();
+      if (target.top < bounds.top)
+        container.scrollTop -= bounds.top - target.top + 6;
+      else if (target.bottom > bounds.bottom)
+        container.scrollTop += target.bottom - bounds.bottom + 6;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [
+    page,
+    settings.collapsed,
+    settings.closed,
+    settings.navOrder,
+    settings.hidden,
+    settings.pinned,
+  ]);
   function item(name: Page) {
     const I = icons[pages.indexOf(name)];
     return (
@@ -185,12 +223,14 @@ export function Sidebar() {
         aria-current={page === name ? "page" : undefined}
         title={name}
         onClick={() => {
-          if (name === "Uploads") set({ mode: "Uploads" });
+          if (name === "Uploads") set({ mode: "All" });
           go(name);
         }}
       >
         <I size={17} />
-        <span>{name}</span>
+        <span className="truncate">
+          {name === "Uploads" ? "Transfers" : name}
+        </span>
         {name === "Uploads" && count > 0 && <small>{count}</small>}
       </button>
     );
@@ -213,14 +253,31 @@ export function Sidebar() {
         </span>
         <ChevronsUpDown size={15} />
       </button>
-      <nav>
-        {pages.slice(0, 2).map(item)}
-        <hr />
-        {pages.slice(2, 5).map(item)}
-        <hr />
-        {pages.slice(9, 14).map(item)}
-        <hr />
-        {pages.slice(5, 9).map(item)}
+      <nav ref={nav} aria-label="Workspace">
+        {arranged(settings).map(({ name, items }) => {
+          const shut = settings.closed.includes(name);
+          return (
+            <div className="railGroup" key={name}>
+              {!settings.collapsed && (
+                <button
+                  className="railLabel"
+                  aria-expanded={!shut}
+                  onClick={() =>
+                    pref({
+                      closed: shut
+                        ? settings.closed.filter((x) => x !== name)
+                        : [...settings.closed, name],
+                    })
+                  }
+                >
+                  {name}
+                  {shut ? <ChevronRight /> : <ChevronDown />}
+                </button>
+              )}
+              {(settings.collapsed || !shut) && items.map(item)}
+            </div>
+          );
+        })}
       </nav>
       <div className="bottom">
         <div className="storage">

@@ -142,3 +142,17 @@ test("jump to a pinned path then navigate to the parent and clear search safely"
   s.upFolder();
   assert.deepEqual(s.get().trail, path.slice(0, -1));
 });
+
+test("templates and reserved devices", () => {
+  assert.equal(
+    plan([file("My art.jpg")], {
+      template: "Project_{original_name}_{number}",
+      spaces: "Hyphens",
+      casing: "Uppercase",
+      width: 4,
+    }).changes[0].name,
+    "PROJECT_MY-ART_0001.jpg",
+  );
+  for (const name of ["nul", "lpt9", "x:y", "COM1", ".."])
+    assert.ok(plan([file("a")], { template: name }).issue);
+});

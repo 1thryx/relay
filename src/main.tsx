@@ -22,6 +22,11 @@ import { shortcuts } from "./shortcuts";
 import { Titlebar, Sidebar } from "./Layout";
 import { Waiting, Notice } from "./ui";
 import Quick from "./Quick";
+import Activity, { Status, useWork } from "./Activity";
+import "./workspace.css";
+const Capture = lazy(() => import("./Capture"));
+const Sync = lazy(() => import("./Sync"));
+const GlobalSearch = lazy(() => import("./GlobalSearch"));
 const Shelf = lazy(() => import("./Shelf")),
   Automations = lazy(() => import("./Automations")),
   Storage = lazy(() => import("./Storage")),
@@ -31,6 +36,7 @@ const Dialogs = lazy(() => import("./Dialogs")),
   Settings = lazy(() => import("./Settings")),
   Transfers = lazy(() => import("./Transfers"));
 function App() {
+  useWork();
   const {
     ready,
     settings: p,
@@ -134,6 +140,14 @@ function App() {
                   <Waiting />
                 ) : page === "Drop Shelf" || page === "File Tools" ? (
                   <Shelf key={active} />
+                ) : page === "Capture" ? (
+                  <Capture />
+                ) : page === "Folder Sync" ? (
+                  <Sync key={active} />
+                ) : page === "Global Search" ? (
+                  <GlobalSearch key={active} />
+                ) : page === "Activity" ? (
+                  <Activity />
                 ) : page === "Automations" ? (
                   <Automations key={active} />
                 ) : page === "Storage" ? (
@@ -153,6 +167,7 @@ function App() {
             </Suspense>
           </main>
         </div>
+        {!floating && <Status />}
         {modal && (
           <Suspense fallback={null}>
             <Dialogs key={modal} />
@@ -167,6 +182,10 @@ function App() {
               "Storage",
               "Automations",
               "Cloud Bridge",
+              "Activity",
+              "Global Search",
+              "Folder Sync",
+              "Capture",
             ].includes(page)
               ? "Drop to collect"
               : "Drop to upload"}

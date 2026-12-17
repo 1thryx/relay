@@ -79,7 +79,9 @@ pub fn client_file(p: &std::path::Path) -> bool {
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase();
-    name.starts_with("client_secret_") && name.ends_with(".json")
+    (name.starts_with("client_secret_") && name.ends_with(".json"))
+        || name == "rclone.conf"
+        || name.starts_with("rclone.conf.")
 }
 fn discover(dir: &std::path::Path) -> Option<(Vec<u8>, String, String)> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -319,6 +321,9 @@ pub async fn connect(s: &App, full: bool) -> R<()> {
     s.db.conn()
         .execute("DELETE FROM cache WHERE owner=?", [uid])
         .map_err(err)?;
+    s.db.conn()
+        .execute("DELETE FROM scans WHERE owner=?", [uid])
+        .map_err(err)?;
     s.tokens.lock().await.insert(
         uid.to_string(),
         (
@@ -372,6 +377,12 @@ pub async fn disconnect(s: &App, uid: &str) -> R<()> {
         .map_err(err)?;
     s.db.conn()
         .execute("DELETE FROM cache WHERE owner=?", [uid])
+        .map_err(err)?;
+    s.db.conn()
+        .execute("DELETE FROM scans WHERE owner=?", [uid])
+        .map_err(err)?;
+    s.db.conn()
+        .execute("DELETE FROM usage_samples WHERE owner=?", [uid])
         .map_err(err)?;
     if s.db.read("active") == uid {
         s.db.write("active", Val::Null)?

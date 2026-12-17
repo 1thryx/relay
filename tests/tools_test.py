@@ -70,4 +70,25 @@ with tempfile.TemporaryDirectory() as folder:
             assert run(op,[mp4],start=.2,duration=1,crop="portrait")[0][0].stat().st_size>0
         if (models/"ggml-base.bin").exists() and (Path(sys.prefix)/"whisper"/"whisper-cli.exe").exists():
             assert run("transcribe",[mp4])[0][0].exists()
+    for op in ["tar","gzip"]:
+        packed=run(op,[txt])[0][0]
+        assert run("unpack",[packed])[0][0].read_bytes()==txt.read_bytes()
+    assert run("encoding",[txt],encoding="utf-16")[0][0].read_text(encoding="utf-16")==txt.read_text()
+    import tarfile
+    archive=root/"link.tar"
+    with tarfile.open(archive,"w") as arch:
+        entry=tarfile.TarInfo("bad")
+        entry.type=tarfile.SYMTYPE
+        entry.linkname="../escape.txt"
+        arch.addfile(entry)
+    run("unpack",[archive],fail=True)
+    for fmt in ["bmp","gif","tiff","ico","jpg","png","webp"]:
+        out=run("image",[pic],format=fmt,rotation=90,flip="horizontal",width=128)[0][0]
+        with Image.open(out) as im:
+            assert max(im.size)<=128
+    if shutil.which("ffmpeg"):
+        for fmt in ["wav","flac","aac","m4a","ogg","opus"]:
+            assert run("sound",[mp4],audio=fmt)[0][0].stat().st_size>0
+        for fmt in ["gif","avi","mov","mkv","webm"]:
+            assert run("video",[mp4],video=fmt,width=160,duration=.5)[0][0].stat().st_size>0
 print("All local tool checks passed.")

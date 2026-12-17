@@ -72,7 +72,7 @@ pub fn pick(a: &AppHandle, s: &App, kind: &str) -> R<Vec<PathBuf>> {
     Ok(paths)
 }
 pub fn open(p: &Path, reveal: bool) -> R<()> {
-    if !p.is_file() {
+    if !p.is_file() && !(reveal && p.is_dir()) {
         return Err("File no longer exists at the download location.".into());
     }
     let ext = p

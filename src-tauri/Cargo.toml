@@ -1,6 +1,6 @@
 [package]
 name = "relay"
-version = "0.3.0"
+version = "0.4.0"
 description = "Relay for Google Drive"
 authors = ["Relay"]
 edition = "2021"
@@ -25,7 +25,7 @@ base64 = "0.22"
 md-5 = "0.11"
 mime_guess = "2"
 walkdir="2"
-windows-sys = {version="0.61",features= ["Win32_Foundation", "Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Graphics_Gdi"] }
+windows-sys = {version="0.61",features= ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Graphics_Gdi"] }
 winreg = "0.55"
 arboard = { version = "3", default-features=false, features= ["image-data"] }
 image = {version="0.25",default-features=false,features= ["png"] }

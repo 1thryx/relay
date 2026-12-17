@@ -1,5 +1,17 @@
 # Troubleshooting
 
+## Workspace preview
+
+- **Upgrade stops**. Quit from the tray and check disk space and permissions. Preserve the profile and see [recovery](SECURITY.md#profile-recovery). Never lower the SQLite version manually.
+- **A shelf entry is missing**. Reconnect its drive or add the current path. Shelves store references.
+- **Results are missing**. Refresh Drive snapshots, check the scope and selected accounts, or rebuild the local index. A new local index replaces the old one.
+- **Comparison went stale**. Finish writing files and compare again. Resolve duplicate names, changed files and unsupported Google documents separately.
+- **A job is interrupted**. Check partial outputs and the remote location before retrying. Local tasks require fresh input.
+- **Cloud Bridge is empty**. Complete the rclone wizard using this Windows account, check config access, then select Find connections. See [provider setup](PROVIDERS.md).
+- **Recording fails**. Check FFmpeg, ffprobe, gdigrab, libx264 and available disk space. Test in a normal interactive desktop session.
+
+## Drive and installation
+
 | Symptom | What to check |
 | --- | --- |
 | Setup keeps appearing | Use a Google OAuth **Desktop app** JSON with an installed client ID and secret. Check Windows Credential Manager availability. See [setup](GOOGLE_SETUP.md). |

@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { FolderOpen, Check, ArrowUpRight, AlertCircle } from "lucide-react";
+import { Portable } from "./Portable";
+import { Navigation } from "./Navigation";
 import { Accounts } from "./Accounts";
 import { Options } from "./Quick";
 import { Mark } from "./Art";
@@ -117,6 +119,8 @@ export default function Settings() {
         </div>
         <section className="scroll stack" key={t}>
           <h2>{t}</h2>
+          {t === "Portable settings" && <Portable />}
+          {t === "Navigation" && <Navigation />}
           {t === "General" && (
             <>
               {toggle(
@@ -133,6 +137,13 @@ export default function Settings() {
                 "Relay Spotlight",
                 "spotlight",
                 "Press Ctrl+Shift+Space from another app to search Drive and run commands.",
+              )}
+              {num(
+                "Local workers",
+                "workers",
+                1,
+                4,
+                "Applies to tools and cloud copies after restarting Relay.",
               )}
               {toggle("Keep Quick Upload on top", "top")}
               {select("Default view", "view", ["List", "Compact", "Grid"])}
@@ -362,7 +373,7 @@ export default function Settings() {
               {num("Local cache limit (MB)", "cache", 0, 2048)}
               <Row
                 name="Metadata and thumbnails"
-                hint="Clear cached data for every account."
+                hint="Clear Drive thumbnails, listings and scan results. To remove indexed text, open Global Search."
               >
                 <button
                   onClick={() =>
@@ -400,7 +411,10 @@ export default function Settings() {
                 File transfers go directly to Google Drive. Refresh tokens and
                 upload sessions are stored in Windows Credential Manager. Relay
                 keeps file names, transfer paths, local collections and sharing
-                history in SQLite under your Windows account.
+                history in SQLite under your Windows account. Shelves, search
+                data, scan results and local task records also stay in the
+                profile. Clear the local search index separately in Global
+                Search.
               </p>
               <p>
                 To stop future access, disconnect the account in Relay and
@@ -418,7 +432,7 @@ export default function Settings() {
               <div className="row">
                 <Mark />
                 <h2>Relay</h2>
-                <small>0.3.0</small>
+                <small>0.4.0</small>
               </div>
               <p>Your cloud. Without the friction.</p>
               <p>Upload. Organize. Share.</p>

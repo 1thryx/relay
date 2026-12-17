@@ -1,8 +1,10 @@
-# Relay 0.3.0 desktop guide
+# Relay 0.4.0 desktop guide
+
+See [workspace instructions](WORKSPACE-GUIDE.md) for the shelf manager, annotation editor, Activity, search and reviewed folder sync.
 
 ## Start with the Drop Shelf
 
-Press **Ctrl+Shift+U** from another app, then choose **Shelf**. The main window and floating uploader share one temporary list of paths. Add a few files from Explorer, paste a screenshot with Ctrl+V, and use the arrows to put them in order. **Clear shelf** leaves originals alone. The shelf clears when Relay quits.
+Press **Ctrl+Shift+U** from another app, then choose **Shelf**. The main window and floating uploader share the active named shelf. Add a few files from Explorer, paste a screenshot with Ctrl+V, and use the arrows to put them in order. **Clear shelf** leaves originals alone. The shelf survives restarts.
 
 - **Send now** by leaving the start time blank. The account’s upload optimization settings apply.
 - **Schedule delivery** by choosing a future local time. Keep the original files available and unchanged. The queue persists across restarts. If the PC is off at the start time, the queue becomes eligible when Relay runs again.
@@ -39,12 +41,12 @@ Choose **File Tools** and add files. Outputs are created in separate run folders
 
 | Tool group | Available operations |
 | --- | --- |
-| Archive | ZIP creation, AES-256 ZIP, extraction, SHA-256 report, duplicate detection |
+| Archive | ZIP, AES-256 ZIP, TAR, GZIP, extraction, SHA-256 report, duplicate detection |
 | PDF | Merge in shelf order, split into pages, extract ranges, combine images into PDF |
 | Images | Convert and resize, remove backgrounds, add text watermarks, clean metadata, compare two images, find similar images, rank scenes, suggest category labels |
-| Media | Trim and crop, export MP4, extract MP3, strip container tags, transcribe to SRT |
+| Media | Trim and crop, convert video and audio, extract audio, strip container tags, transcribe to SRT |
 | Capture | Screenshot or timed silent recording of all displays, after a three-second delay |
-| Text | OCR, extractive summary, phrase search, semantic ranking, filename suggestions, private-data pattern checks |
+| Text | Encoding conversion, OCR, extractive summary, phrase search, semantic ranking, filename suggestions, private-data pattern checks |
 
 AES ZIP encrypts file contents. Archive entry names remain visible. Keep the passphrase separately. Archive extraction flattens paths, handles name collisions and caps output at 2 GiB and 1,000 files. RAR and 7z require Windows archive support. Password input for extraction applies to ZIP. Review untrusted files before opening. Cleaning metadata does not remove sensitive pixels, visible text or spoken audio.
 
@@ -66,4 +68,4 @@ Run `.\scripts\connect-cloud.ps1` interactively and connect the providers you wa
 
 ## Scope of this release
 
-Relay stays local and uses direct provider links. Hosted branded pages, client requests, server-enforced passwords and download limits, link expiry, visitor analytics and approval workflows are outside this build. Encrypted archives are a separate local tool. This version also leaves two-way sync, drive mounting, a managed vault, full clipboard history, general conversational commands, and a full capture annotation editor for future work.
+Relay stays local and uses direct provider links. Hosted branded pages, client requests, server-enforced passwords and download limits, link expiry, visitor analytics and approval workflows are outside this build. Encrypted archives are a separate local tool. Continuous two-way sync, drive mounting, a managed vault, full clipboard history and general conversational commands remain future work.

@@ -1,5 +1,58 @@
 # Release checks and limitations
 
+## 0.4.0 Windows workspace preview
+
+Tested on Windows x64 on December 17, 2026. The bundles are unsigned. The roadmap in [WORKSPACE.md](WORKSPACE.md) extends beyond the scope of this preview. The historical reports below concern earlier builds.
+
+| Area | Evidence and status |
+| --- | --- |
+| Profile | Verified a version 1 online backup, rehearsed migration on a copy, then opened the installed profile with the version 2 app. Integrity checks passed. All original transfer records matched. The active account, original preferences and previous temporary shelf reference were retained. |
+| Navigation and activity | Implemented configurable rail, saved preferences and local task history. Tested restoration, interrupted state, child-process containment and responsive navigation. Drive jobs still have a separate scheduler. Local jobs do not support arbitrary pause, automatic replay or durable progress by byte. |
+| Local productivity | Tested rename rules and collisions, persistent shelves, file format fixtures and flattened redaction pixels. Tested opening a synthetic PDF at 125% after upgrading PDF.js. End-to-end multi-monitor capture and live video recording need hardware checks. |
+| Search and storage | Real Google account with limited access returned a complete scoped snapshot. A filtered search found the earlier test file. Its live sharing panel listed only its owner. Storage reused the snapshot. Local indexing remained off on the user's desktop. Tested FTS5 with fixtures. No multi-account live run or full Drive crawl. |
+| Other providers | Configuration, discovery, browsing and copy use the optional rclone executable. Tested crypt with a disposable local target including tamper rejection. Live OneDrive, Dropbox, S3, WebDAV and cross-provider transfers need provider credentials. |
+| Workflows | Tested rule matching, schedule checks, stable scans, dependencies, recipe import and the visual editor. Linear execution only. No new live rules were enabled. |
+| Folder Sync | Tested checksum decisions and conflict detection. Verified the desktop review screen. Actual remote copy and conflict races require a dedicated test folder. Continuous bidirectional sync, recursive mirroring and automatic conflict resolution are pending. |
+| Security | Google credentials use the OS store. Encrypted remotes use rclone crypt. Native vault, recovery keys, auto-lock and a formal security review are pending. SQLite metadata and local tool outputs are unencrypted. |
+| Release | Windows NSIS and MSI configuration built locally. Native app launch and profile upgrade checked in place. GNU ld warned about multiple non-default manifests. No clean-machine install/uninstall pass. Code signing needs a signing identity. Automatic updates and commercial licensing infrastructure are pending. Development entitlements enable every implemented feature. |
+
+### Test commands and results
+
+Follow the [development prerequisites](../README.md#development). Use PowerShell from the repo root.
+
+```powershell
+npm test
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+node scripts/check-drive.mjs
+npm audit
+node tests/bench.mjs
+$python = "$env:LOCALAPPDATA\app.relay.drive\tools\Scripts\python.exe"
+& $python -B tests/tools_test.py
+& $python -B tests/bench_tools.py
+node tests/layout.mjs
+```
+
+- 27 Node tests passed. The optional encrypted remote test skips if the local cloud pack is absent. The two migration fixtures check binary cache preservation and rollback after an injected schema conflict.
+- 30 Rust tests passed. One additional entry is a sleep helper run as a separate process by the containment test.
+- The Python fixture suite passed on the installed local tools. It covers outputs, invalid passwords, archive traversal, links and media conversion. Optional model checks depend on locally installed weights. Speech accuracy is unmeasured.
+- Visit `http://127.0.0.1:14928/checks` while the last command runs. Expect 56 cases and zero reported issues. Fixtures use 760, 890, 1040, 1200 and 1540 pixel desktop widths plus a 380 pixel quick window. They include light mode with enlarged type, a navigation visibility check and an exported PNG pixel check. The server is test-only and binds to loopback. Stop it with Ctrl+C. Simulated records are excluded from release builds.
+- Google Drive discovery revision 20261214 matched the checked method definitions. The earlier end-to-end private upload, temporary public Viewer link and subsequent revocation are recorded below. This upgrade only read the existing file and its permissions.
+- npm reported no known dependency vulnerabilities after the PDF renderer update. This check covers the npm dependency tree. Rust, optional tools and model distributions need separate review before release.
+
+### Measurements
+
+Single-machine observations during development, with concurrent workloads. These figures are indicative. The UI checks and timings cover different parts of the workflow.
+
+| Operation | Observation |
+| --- | --- |
+| Metadata filter | 7.12 ms median over 25 runs of four filters across 20,000 synthetic records. Excludes disk, network and rendering. |
+| Storage grouping | 58.28 ms median over 25 runs on the same in-memory fixture. Duplicate rows now share a lookup table and empty-folder parent sets are computed only for that view. |
+| Scoped Google scan | 638 ms recorded by local task history for 31 metadata entries on one account. The storage chart counted 29 files after excluding folders. |
+| PNG to JPEG | 12 generated 1920×1080 simple graphics in 0.86 s including worker startup, about 14 images/s. No photographic complexity or network overhead. |
+| Open idle shelf | 15.15 s sample after viewing several screens. Main process working set 84.5 MiB, 0.14 CPU seconds. Including six WebView2 descendants, summed working sets were 509 MiB and CPU time was 0.66 s, about 4.3% of one core. Shared pages can be counted more than once. |
+
+A true cold boot, memory during a large transfer, end-to-end sync performance, prolonged idle monitoring and recovery under network, permission, quota and rate-limit failures still need controlled testing. Preserve independent backups.
+
 ## 0.3.0 desktop release
 
 Windows x64 private test build. The app and packages are unsigned.

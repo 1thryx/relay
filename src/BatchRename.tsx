@@ -1,3 +1,4 @@
+import { AdvancedRules } from "./RenameRules";
 import { useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { get, drive, modal, refresh, toast, set } from "./store";
@@ -96,6 +97,7 @@ export default function BatchRename() {
             </label>
           )}
         </div>
+        <AdvancedRules opts={opts} edit={edit} />
         <div className="row between">
           <b>Preview</b>
           <small>{changes.length} changes</small>

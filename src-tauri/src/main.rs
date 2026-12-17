@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod auth;
 mod automation;
+mod capture;
+mod catalog;
 mod db;
 mod desk;
 mod download;
@@ -8,9 +10,15 @@ mod drive;
 mod media;
 mod native;
 mod preview;
+mod providers;
 mod queue;
+mod rename;
 mod security;
+mod shelf;
+mod sync;
+mod tasks;
 mod upload;
+mod worker;
 use queue::Job;
 use serde_json::{json, Value as Val};
 use std::{
@@ -32,6 +40,7 @@ fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 struct App {
+    pool: tasks::Pool,
     db: db::Db,
     dir: PathBuf,
     http: reqwest::Client,
@@ -70,6 +79,7 @@ fn log_error(s: &App, category: &'static str) {
 #[tauri::command]
 async fn snapshot(s: State<'_, App>) -> R<Val> {
     let mut v = s.db.snapshot()?;
+    v["googleCapabilities"] = json!(providers::Provider::capabilities(&providers::Google));
     v["warning"] = s.db.read("warning");
     Ok(v)
 }
@@ -150,6 +160,11 @@ async fn preferences(
 async fn drive_action(s: State<'_, App>, uid: String, action: drive::Action) -> R<Val> {
     s.validate(&uid)?;
     let v = drive::action(&s, &uid, action).await;
+    if let Ok(result) = &v {
+        if result["storageQuota"].is_object() {
+            let _ = catalog::quota(&s.db, &uid, &result["storageQuota"]);
+        }
+    }
     if let Err(e) = &v {
         log_error(&s, "Drive request failed");
         if e.contains("authorization expired") {
@@ -231,13 +246,31 @@ async fn command(
         "quick" | "main" => return native::show(&app, &action),
         "copy" => return native::copy(&value),
         "clearCache" => {
-            s.db.conn().execute("DELETE FROM cache", []).map_err(err)?;
+            s.db.conn()
+                .execute_batch("DELETE FROM cache; DELETE FROM scans;")
+                .map_err(err)?;
             return Ok(());
         }
         "clearWarning" => return s.db.write("warning", Val::Null),
         _ => s.validate(&uid)?,
     }
     match action.as_str() {
+        "collectDownload" => {
+            let p = s
+                .jobs
+                .lock()
+                .unwrap()
+                .get(&value)
+                .filter(|j| j.owner == uid && j.download() && j.state == "Completed")
+                .map(|j| j.path.clone())
+                .ok_or("Download unavailable.")?;
+            if !desk::valid(&p) || !p.is_file() {
+                return Err("This download has moved or is unavailable.".into());
+            }
+            s.allowed.lock().unwrap().insert(p.clone());
+            desk::desk(app, s, "add".into(), vec![p])?;
+            Ok(())
+        }
         "reveal" | "open" => {
             let jobs = s.jobs.lock().unwrap();
             let j = jobs
@@ -316,11 +349,13 @@ fn main() {
                 .read_timeout(Duration::from_secs(90))
                 .build()?;
             a.manage(App {
+                pool: tasks::Pool::new(&db),
+                shelf: Mutex::new(shelf::restore(&db).map_err(std::io::Error::other)?),
                 dir,
                 db,
                 http,
                 jobs: Mutex::new(jobs),
-                shelf: Mutex::default(),
+
                 automation: Mutex::default(),
                 allowed: Mutex::default(),
                 tokens: Default::default(),
@@ -355,8 +390,16 @@ fn main() {
         .on_window_event(native::window)
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            capture::canvas_image,
+            capture::canvas_export,
+            sync::reconcile,
+            catalog::catalog,
+            catalog::local_index,
+            tasks::work,
             automation::workflows,
             desk::desk,
+            shelf::shelves,
+            rename::rename_local,
             desk::tool,
             desk::replace_file,
             desk::index_drive,

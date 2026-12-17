@@ -58,6 +58,7 @@ import { AccessForm, roles, label } from "./Quick";
 import { Dialog, FileIcon, useBusy, IconButton, Waiting } from "./ui";
 import { bindings } from "./shortcuts";
 import { themes } from "./themes";
+import { available, fuzzy } from "./workModel";
 import { icons } from "./Layout";
 const BatchRename = lazy(() => import("./BatchRename"));
 const LinkTools = lazy(() => import("./LinkTools"));
@@ -112,11 +113,53 @@ function PaletteDialog() {
         icon: Search,
         action: () => go("My Drive", q),
       })),
-      ...pages.map((name, i) => ({
-        name,
-        icon: icons[i],
-        action: () => go(name),
-      })),
+      ...pages
+        .map((name, i) => ({
+          name,
+          icon: icons[i],
+          action: () => go(name),
+        }))
+        .filter((item) => available(item.name)),
+      {
+        name: "Transfers · All",
+        icon: ArrowRight,
+        action: () => {
+          set({ mode: "All" });
+          go("Uploads");
+        },
+      },
+      {
+        name: "Record screen",
+        icon: Command,
+        action: () => {
+          set({ launchTool: "record" });
+          go("File Tools");
+        },
+      },
+      {
+        name: "Screenshot and annotate",
+        icon: Command,
+        action: () => go("Capture"),
+      },
+      {
+        name: "Convert shelf files",
+        icon: Command,
+        action: () => go("File Tools"),
+      },
+      {
+        name: "Open floating uploader",
+        icon: Upload,
+        action: () => task(cmd("quick")),
+      },
+      ...(selected.length > 1
+        ? [
+            {
+              name: "Bulk rename selection",
+              icon: File,
+              action: () => modal("batchRename"),
+            },
+          ]
+        : []),
       { name: "Upload files", icon: Upload, action: () => task(pick()) },
       {
         name: "New folder",
@@ -144,7 +187,7 @@ function PaletteDialog() {
         icon: Palette,
         action: () => pref({ theme: t, accent: "" }),
       })),
-    ].filter((a) => a.name.toLowerCase().includes(q.toLowerCase())),
+    ].filter((a) => fuzzy(a.name, q)),
   ];
   function choose(i: number) {
     if (items[i]) {
@@ -714,7 +757,8 @@ export default function Dialogs() {
             onClick={() =>
               run(async () => {
                 await confirm.run();
-                modal();
+                if (get().modal === "confirm" && get().confirm === confirm)
+                  modal();
               })
             }
           >

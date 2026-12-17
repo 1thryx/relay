@@ -125,6 +125,27 @@ def process(request):
                 archive.setencryption(pyzipper.WZ_AES, nbits=256)
             for path in files:
                 archive.write(path, path.name)
+    elif op in {"tar","gzip"}:
+        import gzip
+        import shutil
+        import tarfile
+        if op=="tar":
+            check(len(set(p.name.casefold() for p in files))==len(files),"Choose files with different names.")
+            with tarfile.open(new((text or "Collection")+".tar"),"x",dereference=True) as archive:
+                for path in files:
+                    archive.add(path,arcname=path.name,recursive=False)
+        else:
+            for path in files:
+                with path.open("rb") as src, gzip.open(new(path.name+".gz"),"xb") as target:
+                    shutil.copyfileobj(src,target,262144)
+    elif op=="encoding":
+        encodings={"utf-8","utf-8-sig","utf-16","cp1252","cp1256"}
+        src=opts.get("sourceEncoding","utf-8-sig")
+        dest=opts.get("encoding","utf-8")
+        check(src in encodings and dest in encodings,"Unsupported encoding.")
+        for path in files:
+            check(path.stat().st_size<=16*1024**2,"Choose text files up to 16 MiB.")
+            new(path.stem+".txt").write_bytes(path.read_bytes().decode(src).encode(dest))
     elif op == "unpack":
         remaining = 2 * 1024**3
         def unpack(name, chunks):
@@ -144,11 +165,25 @@ def process(request):
                         archive.setpassword(password)
                     for member in archive.infolist():
                         if not member.is_dir():
+                            check((member.external_attr >> 16) & 0o170000 != 0o120000,"ZIP contains a symbolic link.")
                             check(member.file_size <= remaining, "Extraction exceeds 2 GB.")
                             with archive.open(member) as f:
                                 unpack(member.filename, iter(lambda: f.read(262144), b""))
+            elif path.name.lower().endswith((".tar",".tar.gz",".tgz")):
+                import tarfile
+                with tarfile.open(path,mode="r|*") as archive:
+                    for member in archive:
+                        if member.isdir():
+                            continue
+                        check(member.isreg() and not member.issparse() and member.size<=remaining,"Unsupported TAR entry, link or size.")
+                        with archive.extractfile(member) as src:
+                            unpack(member.name,iter(lambda:src.read(262144),b""))
+            elif path.suffix.lower()==".gz":
+                import gzip
+                with gzip.open(path,"rb") as src:
+                    unpack(path.stem,iter(lambda:src.read(262144),b""))
             else:
-                check(path.suffix.lower() in {".rar", ".7z"}, "Select ZIP, RAR or 7z files.")
+                check(path.suffix.lower() in {".rar", ".7z"}, "Select ZIP, TAR, GZIP, RAR or 7z files.")
                 os.environ["LIBARCHIVE"] = str(Path(os.environ["SystemRoot"]) / "System32" / "archiveint.dll")
                 import libarchive
                 with libarchive.file_reader(str(path)) as archive:
@@ -243,15 +278,28 @@ def process(request):
                     mask = (255*(mask-mask.min()) / max(.000001, float(np.ptp(mask)))).astype("uint8")
                     im.putalpha(Image.fromarray(mask).resize(im.size,Image.Resampling.LANCZOS))
                 fmt = opts.get("format","png") if op=="image" else "png"
-                check(fmt in {"png","jpg","webp"}, "Choose PNG, JPEG or WebP.")
+                check(fmt in {"png","jpg","webp","bmp","ico","tiff","gif","avif"}, "Unsupported image format.")
                 if op == "image":
                     px = int(number("width",1920,64,8192))
+                    turn=int(opts.get("rotation",0))
+                    check(turn in {0,90,180,270},"Choose a right-angle rotation.")
+                    if turn:
+                        im=im.rotate(-turn,expand=True)
+                    if opts.get("flip")=="horizontal":
+                        im=ImageOps.mirror(im)
+                    if opts.get("flip")=="vertical":
+                        im=ImageOps.flip(im)
+                    if opts.get("square"):
+                        edge=min(im.size)
+                        im=ImageOps.fit(im,(edge,edge))
+                    if fmt=="ico":
+                        px=min(px,256)
                     im.thumbnail((px,px), Image.Resampling.LANCZOS)
-                if fmt == "jpg":
+                if fmt in {"jpg","bmp"}:
                     canvas = Image.new("RGB",im.size,"white")
                     canvas.paste(im,mask=im.getchannel("A"))
                     im = canvas
-                im.save(new(path.stem+"."+fmt),quality=86)
+                im.save(new(path.stem+"."+fmt),quality=int(number("quality",86,5,100)))
     elif op in {"hash","duplicates"}:
         groups = collections.defaultdict(list)
         for path in files:
@@ -344,7 +392,7 @@ def process(request):
             time.sleep(3)
             run(base+["-f","gdigrab","-framerate","24","-i","desktop","-t",str(duration),"-an","-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p",str(new("Recording.mp4"))])
         for path in ([] if op=="record" else files):
-            check(path.suffix.lower() in {".avi",".mkv",".mov",".webm",".mp4",".m4v",".mp3",".m4a",".wav",".flac",".ogg",".aac"},"Select video or audio files.")
+            check(path.suffix.lower() in {".avi",".mkv",".mov",".webm",".mp4",".m4v",".mp3",".m4a",".wav",".flac",".ogg",".aac",".opus",".webm"},"Select video or audio files.")
             args = base+["-protocol_whitelist","file,pipe","-format_whitelist","mov,matroska,webm,avi,mp3,wav,ogg,flac,aac","-i",str(path),"-map_metadata","-1","-map_chapters","-1"]
             if op=="transcribe":
                 model = models / "ggml-base.bin"
@@ -355,7 +403,15 @@ def process(request):
                 run([request["whisper"],"-m",str(model),"-l","auto","-f",str(tmp),"-osrt","-of",str(target)[:-4]])
                 tmp.unlink(missing_ok=True)
             elif op=="sound":
-                run(args+["-vn","-c:a","libmp3lame","-q:a","2",str(new(path.stem+".mp3"))])
+                fmt=opts.get("audio","mp3")
+                codecs={"mp3":"libmp3lame","wav":"pcm_s16le","flac":"flac","aac":"aac","m4a":"aac","ogg":"libvorbis","opus":"libopus"}
+                check(fmt in codecs,"Select a supported audio format.")
+                rate=int(number("rate",48000,8000,96000))
+                check(rate in {22050,44100,48000,96000},"Unsupported sample rate.")
+                args+=["-vn","-c:a",codecs[fmt],"-ar",str(48000 if fmt=="opus" else rate),"-ac",str(int(number("channels",2,1,2)))]
+                if fmt not in {"wav","flac"}:
+                    args+=["-b:a",str(int(number("kbps",160,48,320)))+"k"]
+                run(args+[str(new(path.stem+"."+fmt))])
             elif op=="cleanvideo":
                 run(args+["-c","copy",str(new(path.name))])
             else:
@@ -363,7 +419,33 @@ def process(request):
                 if opts.get("duration"):
                     args+=["-t",str(number("duration",1,0.1,86400))]
                 crop = {"original":"","square":"crop='min(iw,ih)':'min(iw,ih)',","portrait":"crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',"}[opts.get("crop","original")]
-                run(args+["-vf",crop+"scale='trunc(min(iw,1920)/2)*2':-2","-c:v","libx264","-crf","23","-preset","fast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",str(new(path.stem+".mp4"))])
+                fmt=opts.get("video","mp4")
+                check(fmt in {"mp4","mov","mkv","webm","avi","gif"},"Select a supported video format.")
+                width=int(number("width",1920,64,8192))
+                vf=crop+f"scale='trunc(min(iw,{width})/2)*2':-2"
+                if opts.get("fps") or fmt=="gif":
+                    vf+=",fps="+str(int(number("fps",12,1,60)))
+                quality=int(number("crf",23,16,35))
+                args+=["-vf",vf]
+                if fmt=="gif":
+                    args+=["-an","-loop","0"]
+                else:
+                    if fmt=="webm":
+                        args+=["-c:v","libvpx-vp9","-b:v","0","-crf",str(quality),"-deadline","good","-cpu-used","4"]
+                    elif fmt=="avi":
+                        args+=["-c:v","mpeg4","-q:v","5"]
+                    else:
+                        codec=opts.get("codec","libx264")
+                        check(codec in {"libx264","libx265"},"Unsupported codec.")
+                        args+=["-c:v",codec,"-crf",str(quality),"-preset","fast"]
+                    args+=["-pix_fmt","yuv420p"]
+                    if opts.get("mute"):
+                        args+=["-an"]
+                    else:
+                        args+=["-c:a",{"webm":"libopus","avi":"libmp3lame"}.get(fmt,"aac")]
+                    if fmt in {"mp4","mov"}:
+                        args+=["-movflags","+faststart"]
+                run(args+[str(new(path.stem+"."+fmt))])
     else:
         raise ValueError("Unknown tool.")
     return {"files":[str(p) for p in generated],"notes":"\n\n".join(notes)[:12000]}

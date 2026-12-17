@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { filterJobs, completedLinks } from "./features";
 import {
+  Layers2,
   Search,
   Share2,
   Play,
@@ -149,6 +150,19 @@ function Transfer({ j }: { j: Job }) {
             icon={X}
             title="Cancel transfer"
             click={() => action("cancel")}
+          />
+        )}
+        {done && j.kind === "download" && !floating && (
+          <IconButton
+            icon={Layers2}
+            title="Add download to shelf"
+            click={() =>
+              task(
+                cmd("collectDownload", j.id).then(() =>
+                  toast("Added to shelf"),
+                ),
+              )
+            }
           />
         )}
         {done && j.kind === "download" && (

@@ -29,6 +29,8 @@ import {
 } from "./store";
 import { useBusy, Toggle, IconButton } from "./ui";
 import { targets, leaf } from "./workspace";
+import { FlowMap } from "./FlowMap";
+import { graph } from "./workflowModel";
 const presets = [
   ["Video delivery", "mp4, mov, mkv, webm", 100, true, ""],
   ["Photo exports", "jpg, jpeg, png, webp", 0, true, ""],
@@ -41,6 +43,9 @@ const initial = (i = 0) => ({
   extensions: String(presets[i][1]),
   minimum: Number(presets[i][2]),
   contains: "",
+  maximum: 0,
+  logic: "all",
+  rename: "",
   recurse: false,
   include: false,
   public: false,
@@ -88,7 +93,7 @@ export default function Automations() {
   }, [active]);
   async function save() {
     if (active !== get().active) throw Error("Account changed.");
-    setRules(await request("create", draft));
+    setRules(await request("create", { ...draft, graph: graph(draft) }));
     toggle(false);
     edit(initial());
     show(undefined);
@@ -150,6 +155,29 @@ export default function Automations() {
                   }
                 />
                 <IconButton
+                  title="Duplicate as draft"
+                  icon={Plus}
+                  click={() => {
+                    edit({
+                      ...initial(3),
+                      title: r.title + " copy",
+                      daily: r.daily,
+                      extensions: r.extensions,
+                      contains: r.contains,
+                      minimum: r.minimum,
+                      maximum: r.maximum || 0,
+                      logic: r.logic || "all",
+                      rename: r.rename || "",
+                      optimize: r.optimize,
+                      copy: r.copy,
+                      group: r.group,
+                      recurse: r.recurse,
+                    });
+                    toggle(true);
+                    show(undefined);
+                  }}
+                />
+                <IconButton
                   title="Delete rule"
                   icon={Trash2}
                   click={() =>
@@ -167,7 +195,8 @@ export default function Automations() {
               <div className="flowline">
                 <span title={r.source}>{leaf(r.source)}</span>
                 <ChevronRight />
-                {r.extensions || "Any file"} · ≥ {r.minimum} MB
+                {r.extensions || "Any file"} · {r.logic || "all"} · ≥{" "}
+                {r.minimum} MB{r.maximum ? " · ≤ " + r.maximum + " MB" : ""}
                 {r.optimize ? " · Compress" : ""}
                 <ChevronRight />
                 <span>{r.destination}</span>
@@ -252,6 +281,7 @@ export default function Automations() {
             value={draft.title}
             onChange={(e) => patch({ title: e.target.value })}
           />
+          <FlowMap draft={draft} patch={patch} empty={initial(3)} />
           <article className="well">
             <div className="stepHeading">
               <span className="stepIcon purple">
@@ -367,6 +397,28 @@ export default function Automations() {
                   onChange={(e) => patch({ contains: e.target.value })}
                 />
               </label>
+              <label>
+                Match
+                <select
+                  value={draft.logic}
+                  onChange={(e) => patch({ logic: e.target.value })}
+                >
+                  <option value="all">All conditions</option>
+                  <option value="any">Any condition</option>
+                  <option value="none">None of the conditions</option>
+                </select>
+              </label>
+              <label>
+                Maximum MiB · 0 for any
+                <input
+                  type="number"
+                  min="0"
+                  value={draft.maximum}
+                  onChange={(e) =>
+                    patch({ maximum: Math.max(0, Math.floor(+e.target.value)) })
+                  }
+                />
+              </label>
             </div>
           </article>
           <ArrowDown />
@@ -380,6 +432,19 @@ export default function Automations() {
                 <h3>Upload to Google Drive</h3>
               </div>
             </div>
+            <label className="field">
+              Upload name · optional
+              <input
+                value={draft.rename}
+                placeholder="{date}_{original_name}"
+                onChange={(e) => patch({ rename: e.target.value })}
+              />
+            </label>
+            <small>
+              {
+                "Use {date}, {number} and {original_name}. Local names stay unchanged."
+              }
+            </small>
             <label className="field">
               Destination ·{" "}
               {accounts.find((a) => a.id === active)?.email ||
@@ -434,7 +499,7 @@ export default function Automations() {
                     show(
                       await call("workflows", {
                         action: "preview",
-                        input: draft,
+                        input: { ...draft, graph: graph(draft) },
                       }),
                     ),
                   ),

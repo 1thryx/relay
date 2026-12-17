@@ -63,8 +63,33 @@ import {
 } from "./store";
 import { IconButton, Toggle } from "./ui";
 import { desk, targets, leaf, localTime, type Desk } from "./workspace";
+import { LocalRename } from "./RenameRules";
+import { Shelves } from "./Shelves";
+
 import { create } from "zustand";
+import { Conversion, conversion } from "./Conversion";
 const tools = [
+  [
+    "tar",
+    "Create TAR",
+    FileArchive,
+    "Archive",
+    "Store files in one uncompressed TAR archive.",
+  ],
+  [
+    "gzip",
+    "GZIP files",
+    FileArchive,
+    "Archive",
+    "Compress each file separately.",
+  ],
+  [
+    "encoding",
+    "Text encoding",
+    FileText,
+    "Text",
+    "Convert text up to 16 MiB per file. Windows Arabic uses cp1256.",
+  ],
   [
     "zip",
     "Create ZIP",
@@ -84,7 +109,7 @@ const tools = [
     "Extract files",
     FolderOpen,
     "Archive",
-    "ZIP, RAR or 7z. Files are flattened into a new folder. Up to 2 GB.",
+    "ZIP, TAR, GZIP, RAR or 7z. Files are flattened into a new folder. Up to 2 GB.",
   ],
   [
     "hash",
@@ -133,7 +158,7 @@ const tools = [
     "Convert images",
     Image,
     "Images",
-    "Resize and convert to PNG, WebP or JPEG.",
+    "Convert the first frame of each image. AVIF requires a compatible Pillow build.",
   ],
   [
     "cutout",
@@ -172,17 +197,17 @@ const tools = [
   ],
   [
     "video",
-    "Trim & crop",
+    "Convert video",
     Film,
     "Media",
-    "Export an MP4. Leave duration empty to keep the rest of the video.",
+    "Trim, crop or compress. WebM uses VP9. Leave duration empty to keep the rest.",
   ],
   [
     "sound",
-    "Extract audio",
+    "Convert audio",
     Volume2,
     "Media",
-    "Turn a video or audio clip into an MP3.",
+    "Extract audio from videos or transcode audio files. Opus uses 48 kHz.",
   ],
   [
     "cleanvideo",
@@ -276,6 +301,7 @@ const work = create<{ busy: string; result?: Outputs; error: string }>(() => ({
   error: "",
 }));
 const initial = {
+  ...conversion,
   text: "",
   password: "",
   width: 1920,
@@ -289,6 +315,13 @@ function Workshop({ shelf }: { shelf: Desk }) {
     [category, filter] = useState("All"),
     [options, edit] = useState(initial),
     [search, query] = useState("");
+  const launchTool = useApp((s) => s.launchTool);
+  useEffect(() => {
+    if (launchTool === "record") {
+      change("record");
+      useApp.setState({ launchTool: undefined });
+    }
+  }, [launchTool]);
   const { busy, result, error } = work();
   const tool = tools.find((t) => t[0] === op)!;
   const Icon = tool[2],
@@ -310,7 +343,7 @@ function Workshop({ shelf }: { shelf: Desk }) {
     try {
       const result = await call<Outputs>("tool", {
         op,
-        options,
+        options: { ...options, consent: capture },
         paths: capture ? [] : shelf.items.map((t) => t.path),
       });
       work.setState({ result });
@@ -460,6 +493,11 @@ function Workshop({ shelf }: { shelf: Desk }) {
                     <option value="png">PNG</option>
                     <option value="webp">WebP</option>
                     <option value="jpg">JPEG</option>
+                    {["bmp", "tiff", "gif", "ico", "avif"].map((n) => (
+                      <option key={n} value={n}>
+                        {n.toUpperCase()}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label>
@@ -476,6 +514,7 @@ function Workshop({ shelf }: { shelf: Desk }) {
                 </label>
               </div>
             )}
+            <Conversion op={op} o={options} edit={edit} />
             {op === "video" && (
               <div className="formgrid">
                 <label>
@@ -523,7 +562,25 @@ function Workshop({ shelf }: { shelf: Desk }) {
                 (!capture && !shelf.items.length) ||
                 (op === "lock" && options.password.length < 12)
               }
-              onClick={() => task(process())}
+              onClick={() =>
+                capture
+                  ? ask(
+                      op === "record"
+                        ? "Record all displays?"
+                        : "Capture all displays?",
+                      (op === "record"
+                        ? "Records up to " +
+                          options.duration +
+                          " seconds without audio. "
+                        : "Saves a screenshot. ") +
+                        "Hide private content. Capture starts after three seconds and stays local. You can cancel in Activity.",
+                      async () => {
+                        modal();
+                        await process();
+                      },
+                    )
+                  : task(process())
+              }
             >
               {busy ? (
                 <>
@@ -542,6 +599,11 @@ function Workshop({ shelf }: { shelf: Desk }) {
                 ? "Captures stay on this PC until you choose to share."
                 : "Creates new files locally. Your originals stay unchanged."}
             </small>
+            {busy && (
+              <button onClick={() => go("Activity")}>
+                View or cancel in Activity
+              </button>
+            )}
             {error && <p className="error">{error}</p>}
           </section>
           {result && (
@@ -712,6 +774,7 @@ export default function Shelf() {
             : "Collect files from different folders. Nothing uploads until you send it."}
         </p>
       )}
+      <Shelves s={shelf} />
       {toolsPage ? (
         <Workshop shelf={shelf} />
       ) : (
@@ -743,7 +806,7 @@ export default function Shelf() {
               </div>
               <div className="row between">
                 <b>
-                  {paths.length} items ·{" "}
+                  {paths.length} {paths.length === 1 ? "item" : "items"} ·{" "}
                   {bytes(
                     shelf.items
                       .filter((f) => !f.folder)
@@ -760,6 +823,7 @@ export default function Shelf() {
                   Clear shelf
                 </button>
               </div>
+              {!floating && paths.length > 0 && <LocalRename s={shelf} />}
               <div className="shelfItems scroll">
                 {shelf.items.map((p, i) => (
                   <div className="row shelfRow" key={p.path} title={p.path}>
@@ -777,6 +841,12 @@ export default function Shelf() {
                       </small>
                     </div>
                     <div className="row tight">
+                      <IconButton
+                        title="Show in Explorer"
+                        icon={FolderOpen}
+                        disabled={p.missing}
+                        click={() => task(desk("reveal", [p.path]))}
+                      />
                       {i > 0 && (
                         <IconButton
                           title="Move up"
@@ -802,8 +872,8 @@ export default function Shelf() {
               </div>
               {!floating && (
                 <small>
-                  The shelf is shared with Quick Upload and clears when you quit
-                  Relay. Clearing removes references only.
+                  Shelves are saved on this PC and shared with Quick Upload.
+                  Clearing removes references only.
                 </small>
               )}
             </div>
