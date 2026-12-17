@@ -1,0 +1,352 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod auth;
+mod db;
+mod download;
+mod drive;
+mod media;
+mod native;
+mod preview;
+mod queue;
+mod security;
+mod upload;
+use queue::Job;
+use serde_json::{json, Value as Val};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Write,
+    path::PathBuf,
+    sync::Mutex,
+    time::Duration,
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+type R<T> = Result<T, String>;
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+fn uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+struct App {
+    db: db::Db,
+    dir: PathBuf,
+    http: reqwest::Client,
+    tokens: tokio::sync::Mutex<HashMap<String, (String, i64)>>,
+    jobs: Mutex<HashMap<String, Job>>,
+    allowed: Mutex<HashSet<PathBuf>>,
+    wake: tokio::sync::Notify,
+    gate: tokio::sync::Mutex<tokio::time::Instant>,
+    config: Mutex<()>,
+    clipboard: tokio::sync::Mutex<()>,
+}
+impl App {
+    fn validate(&self, u: &str) -> R<()> {
+        if u.is_empty() || self.db.read("active") != u {
+            return Err("Select a connected Google account first.".into());
+        }
+        security::id(u)?;
+        Ok(())
+    }
+}
+fn log_error(s: &App, category: &'static str) {
+    let p = s.dir.join("relay.log");
+    if p.metadata().map(|m| m.len() > 262144).unwrap_or(false) {
+        let _ = std::fs::remove_file(&p);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)
+    {
+        let _ = writeln!(f, "{} {category}", chrono::Utc::now().to_rfc3339());
+    }
+}
+#[tauri::command]
+async fn snapshot(s: State<'_, App>) -> R<Val> {
+    let mut v = s.db.snapshot()?;
+    v["warning"] = s.db.read("warning");
+    Ok(v)
+}
+#[tauri::command]
+async fn account(
+    app: AppHandle,
+    s: State<'_, App>,
+    action: String,
+    uid: String,
+    full: bool,
+) -> R<bool> {
+    match action.as_str() {
+        "import" => {
+            if !auth::import(app.clone(), &s).await? {
+                return Ok(false);
+            }
+        }
+        "connect" => auth::connect(&s, full).await?,
+        "switch" => {
+            if !s.db.profiles()?.iter().any(|p| p["id"] == uid) {
+                return Err("Unknown account.".into());
+            }
+            s.db.write("active", json!(uid))?
+        }
+        "disconnect" => auth::disconnect(&s, security::id(&uid)?).await?,
+        _ => return Err("Invalid account action.".into()),
+    }
+    app.emit("changed", ()).map_err(err)?;
+    Ok(true)
+}
+#[tauri::command]
+async fn preferences(
+    app: AppHandle,
+    s: State<'_, App>,
+    uid: String,
+    local: bool,
+    patch: Val,
+) -> R<()> {
+    let _guard = s.config.lock().unwrap();
+    let k = if local {
+        s.validate(&uid)?;
+        format!("local:{uid}")
+    } else {
+        "prefs".into()
+    };
+    let mut v = s.db.read(&k);
+    if !v.is_object() {
+        v = json!({})
+    }
+    for (key, value) in patch.as_object().ok_or("Invalid settings.")? {
+        if !local {
+            match key.as_str() {
+                "explorer" | "startup" => {
+                    native::registry(key, value.as_bool().ok_or("Expected a switch.")?)?
+                }
+                "hotkey" => {
+                    native::shortcut(&app, value.as_str().ok_or("Expected a shortcut.")?)?;
+                    s.db.write("warning", Val::Null)?
+                }
+                "top" => {
+                    if let Some(w) = app.get_webview_window("quick") {
+                        w.set_always_on_top(value == true).map_err(err)?
+                    }
+                }
+                _ => (),
+            }
+        }
+        v[key] = value.clone()
+    }
+    s.db.write(&k, v)?;
+    s.wake.notify_one();
+    app.emit("changed", ()).map_err(err)
+}
+#[tauri::command]
+async fn drive_action(s: State<'_, App>, uid: String, action: drive::Action) -> R<Val> {
+    s.validate(&uid)?;
+    let v = drive::action(&s, &uid, action).await;
+    if let Err(e) = &v {
+        log_error(&s, "Drive request failed");
+        if e.contains("authorization expired") {
+            s.tokens.lock().await.remove(&uid);
+        }
+    }
+    v
+}
+#[tauri::command]
+async fn preview_file(
+    s: State<'_, App>,
+    uid: String,
+    file: String,
+    thumb: bool,
+    version: String,
+) -> R<tauri::ipc::Response> {
+    s.validate(&uid)?;
+    Ok(tauri::ipc::Response::new(
+        preview::preview(&s, &uid, &file, thumb, &version).await?,
+    ))
+}
+#[tauri::command]
+async fn pick(app: AppHandle, kind: String) -> R<Vec<PathBuf>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.state::<App>();
+        let paths = native::pick(&app, &s, &kind)?;
+        s.allowed.lock().unwrap().extend(paths.clone());
+        if kind == "directory" {
+            app.emit("changed", ()).map_err(err)?
+        }
+        Ok(paths)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+async fn upload_files(
+    app: AppHandle,
+    uid: String,
+    paths: Vec<PathBuf>,
+    options: queue::Options,
+) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.state::<App>();
+        s.validate(&uid)?;
+        let jobs = queue::plan(&s, &uid, paths, options)?;
+        queue::enqueue(&s, &app, jobs)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+async fn download_file(
+    app: AppHandle,
+    s: State<'_, App>,
+    uid: String,
+    file: String,
+    format: String,
+) -> R<()> {
+    s.validate(&uid)?;
+    let j = download::prepare(&s, &app, &uid, &file, &format).await?;
+    queue::enqueue(&s, &app, vec![j])
+}
+#[tauri::command]
+async fn command(
+    app: AppHandle,
+    s: State<'_, App>,
+    uid: String,
+    action: String,
+    value: String,
+) -> R<()> {
+    match action.as_str() {
+        "web" => return security::browser(&value),
+        "quick" | "main" => return native::show(&app, &action),
+        "copy" => return native::copy(&value),
+        "clearCache" => {
+            s.db.conn().execute("DELETE FROM cache", []).map_err(err)?;
+            return Ok(());
+        }
+        "clearWarning" => return s.db.write("warning", Val::Null),
+        _ => s.validate(&uid)?,
+    }
+    match action.as_str() {
+        "reveal" | "open" => {
+            let jobs = s.jobs.lock().unwrap();
+            let j = jobs
+                .get(&value)
+                .filter(|j| j.owner == uid && j.download() && j.state == "Completed")
+                .ok_or("Download unavailable.")?;
+            native::open(&j.path, action == "reveal")
+        }
+        "clearHistory" => {
+            let mut jobs = s.jobs.lock().unwrap();
+            if jobs.values().any(|j| j.owner == uid && !j.finished()) {
+                return Err("Finish or cancel pending transfers before clearing history.".into());
+            }
+            s.db.conn()
+                .execute("DELETE FROM history WHERE owner=?", [&uid])
+                .map_err(err)?;
+            s.db.conn()
+                .execute("DELETE FROM transfers WHERE owner=?", [&uid])
+                .map_err(err)?;
+            jobs.retain(|_, j| j.owner != uid);
+            app.emit("changed", ()).map_err(err)
+        }
+        _ => queue::control(&s, &app, &uid, &value, &action),
+    }
+}
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            let _ = native::show(app, "main");
+            if let Err(e) = native::incoming(app, args) {
+                let _ = app.emit("problem", e);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .register_asynchronous_uri_scheme_protocol("relaymedia", |ctx, req, res| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let r = preview::stream(&app.state::<App>(), req)
+                    .await
+                    .unwrap_or_else(|_| {
+                        tauri::http::Response::builder()
+                            .status(416)
+                            .body(Vec::new())
+                            .unwrap()
+                    });
+                res.respond(r)
+            });
+        })
+        .setup(|a| {
+            let dir = a.path().app_local_data_dir()?;
+            let db = db::Db::open(&dir).map_err(std::io::Error::other)?;
+            let jobs = queue::restore(&db).map_err(std::io::Error::other)?;
+            let http = reqwest::Client::builder()
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    if attempt.status().as_u16() == 308 {
+                        return attempt.stop();
+                    }
+                    let dest = attempt.url();
+                    if attempt.previous().len() < 4
+                        && dest.scheme() == "https"
+                        && dest.host_str().is_some_and(|h| {
+                            h.ends_with(".googleusercontent.com")
+                                || h.ends_with(".googleapis.com")
+                                || h == "drive.google.com"
+                        })
+                    {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                }))
+                .connect_timeout(Duration::from_secs(20))
+                .read_timeout(Duration::from_secs(90))
+                .build()?;
+            a.manage(App {
+                dir,
+                db,
+                http,
+                jobs: Mutex::new(jobs),
+                allowed: Mutex::default(),
+                tokens: Default::default(),
+                wake: Default::default(),
+                gate: tokio::sync::Mutex::new(tokio::time::Instant::now()),
+                config: Mutex::new(()),
+                clipboard: Default::default(),
+            });
+            let s = a.state::<App>();
+            let handle = a.handle();
+            native::tray(handle)?;
+            native::restore_window(handle)?;
+            let warning = native::shortcut(
+                handle,
+                s.db.read("prefs")["hotkey"]
+                    .as_str()
+                    .unwrap_or("Ctrl+Shift+U"),
+            )
+            .err();
+            let _ = s.db.write("warning", json!(warning));
+            if let Err(e) = native::incoming(handle, std::env::args().collect()) {
+                let _ = s.db.write("warning", json!(e));
+            }
+            tauri::async_runtime::spawn(queue::schedule(handle.clone()));
+            s.wake.notify_one();
+            Ok(())
+        })
+        .on_window_event(native::window)
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            auth::recent_client,
+            account,
+            command,
+            pick,
+            upload_files,
+            download_file,
+            drive_action,
+            preview_file,
+            preferences
+        ])
+        .run(tauri::generate_context!())
+        .expect("Relay could not initialize. Check WebView2 and the local app data directory.");
+}

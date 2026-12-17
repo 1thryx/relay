@@ -1,0 +1,36 @@
+export const themes = [
+  "Relay Dark",
+  "Relay Light",
+  "Midnight",
+  "AMOLED",
+  "Nord",
+  "Graphite",
+  "Ocean",
+  "Forest",
+  "System",
+];
+export const palette = [
+  "#635BEE",
+  "#655bf4",
+  "#5767d6",
+  "#7356ed",
+  "#55789c",
+  "#626579",
+  "#087ea4",
+  "#27846d",
+  "#635bee",
+];
+export const categories = [
+  "General",
+  "Appearance",
+  "Google Accounts",
+  "Uploads",
+  "Downloads",
+  "Sharing",
+  "Media Optimization",
+  "Keyboard Shortcuts",
+  "Windows Integration",
+  "Storage and Cache",
+  "Privacy and Security",
+  "About",
+];

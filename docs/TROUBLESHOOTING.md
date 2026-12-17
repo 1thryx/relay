@@ -1,0 +1,23 @@
+# Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Setup keeps appearing | Use a Google OAuth **Desktop app** JSON with an installed client ID and secret. Check Windows Credential Manager availability. See [setup](GOOGLE_SETUP.md). |
+| Empty Drive or unavailable parent | Confirm the account and scope. Limited mode will hide files Relay cannot access. Organization policies can further restrict visibility. |
+| Browser authorization expires | Return within ten minutes. Check the test-user list and loopback access. Reauthorize if the refresh grant was revoked or expired. |
+| Upload stuck or rate limited | Check the source is still accessible, account storage and the network. Relay backs off temporary failures. Resume or retry from Uploads. An expired session can restart from zero. If the source changed, cancel and queue it again. |
+| Sharing failed after upload | Open the file in Drive first. A file can exist even if a policy blocks the permission or link. Retry after adjusting policy or apply a supported permission in Shared Files. |
+| No preview or export | Try Open in Google. Local image and PDF previews are limited to 32 MiB, text to 1 MiB. Browser codecs vary. Google Workspace exports have a [10 MB API limit](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export). |
+| ZIP failed | Check free space, folder access and unsupported shortcut or Workspace entries. Archives are streamed to a partial file and restart on retry. Download unsupported entries individually from Google. |
+| Missing image or video conversion | Verify both FFmpeg executables are on PATH, restart from the tray and check that the selected codec is included. Disable conversion to send the original file. |
+| Shortcut did not register | Another app may own the shortcut. Select a different modified key combination in Keyboard Shortcuts. |
+| Explorer item missing | Check Windows Integration and the active account. On Windows 11 look in Show more options. Disable and re-enable after relocating the executable. |
+| No notifications | Check system notification permissions for the installed app, Do not disturb, and Relay General settings. |
+| Installer cannot find WebView2 | Install Microsoft's [Evergreen WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and retry. A raw GNU executable also needs WebView2Loader.dll. |
+| Packaging reports a file lock | Quit Relay in the tray, then repeat the build. Test a separate copy of the EXE and loader while packaging. |
+
+## Remove optional Windows integration
+
+Use Settings → Windows Integration while the app is installed. In case of a broken or removed installation, **scripts/remove-integration.ps1** removes only Relay's per-user Explorer verbs and startup value after checking their command targets. It does not remove Drive content, histories or credentials. If reinstalling later, toggle the settings again to keep their stored values synchronized.
+
+For a full local reset after disconnecting and quitting, back up any local collections you need. Remove only Relay's application data folder and its own RelayDrive entries from Credential Manager. This loses unpublished screenshot data and queue state. It does not remove Google files. Never share client JSON, credential values, upload sessions, database dumps or personal file paths in bug reports.

@@ -1,0 +1,1204 @@
+.veil {
+  position: fixed;
+  inset: 0;
+  background: #05061199;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+}
+.veil.drag {
+  border: 3px dashed var(--accent);
+  background: var(--mix);
+  font-size: 1.3em;
+  align-content: center;
+  gap: 20px;
+  pointer-events: none;
+}
+.dialog {
+  width: min(458px, 96vw);
+  max-height: calc(100dvh - 30px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+  background: var(--nav);
+  box-shadow: 0 22px 90px #0006;
+  overflow: auto;
+}
+.dialog:focus {
+  outline: none;
+}
+.dialog > .row:first-child {
+  flex-shrink: 0;
+}
+.dialog.wide {
+  width: min(1200px, 96vw);
+}
+.dialog .menu {
+  max-height: 51vh;
+  min-height: 110px;
+}
+.dialog form input {
+  width: 100%;
+}
+.dialog input[data-focus]:focus {
+  outline: 1px solid var(--accent);
+}
+.toast {
+  max-width: min(92vw, 590px);
+  position: fixed;
+  left: 50%;
+  bottom: 23px;
+  transform: translateX(-50%);
+  z-index: 60;
+  white-space: normal;
+  padding: 11px 15px;
+  border: 1px solid var(--soft);
+  text-align: left;
+  box-shadow: 0 12px 40px #0004;
+}
+.toast.bad,
+.banner {
+  color: var(--error);
+  background: var(--raised);
+}
+.banner {
+  white-space: normal;
+  max-width: 100%;
+  padding: 9px;
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.steps > button,
+.accessChoice {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+.steps button > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.steps button > span {
+  border-radius: 50%;
+  background: var(--mix);
+  color: var(--violet);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.accounts small {
+  line-height: 1.6;
+  color: var(--muted);
+}
+.accessChoice {
+  display: block;
+}
+.accessChoice.on,
+.accentBorder {
+  border-color: var(--accent);
+  background: var(--mix);
+}
+.accountRow > button:first-child {
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+}
+.accounts .primary {
+  height: 38px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.permissions {
+  max-height: 200px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.permissions .row {
+  margin: 5px 0;
+}
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.menu > button {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 0;
+  gap: 10px;
+  text-align: left;
+  font-weight: 460;
+  color: var(--sub);
+  flex-shrink: 0;
+}
+.menu > button svg {
+  color: var(--muted);
+}
+.menu > button.selected,
+.app .selected {
+  background: var(--mix);
+  color: var(--violet);
+}
+.menu hr {
+  margin: 3px;
+}
+.menu button.error {
+  color: var(--error);
+}
+.context {
+  min-width: 210px;
+  padding: 5px;
+  max-height: calc(100vh - 20px);
+  position: fixed;
+  z-index: 8;
+  background: var(--raised);
+  border: 1px solid var(--soft);
+  border-radius: 9px;
+  box-shadow: 0 12px 42px #0006;
+  overflow: auto;
+}
+.context .menu {
+  gap: 1px;
+}
+.context .menu button {
+  min-height: 30px;
+}
+.tabs {
+  display: flex;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  margin: 6px 0 15px;
+}
+.tabs button {
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  min-height: 39px;
+}
+.tabs button.selected {
+  border-bottom-color: var(--accent);
+  background: none;
+}
+.group {
+  padding: 15px 0;
+}
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+}
+.settingsGrid {
+  display: grid;
+  grid-template-columns: minmax(158px, 21%) 1fr;
+  min-height: 0;
+  gap: 24px;
+  flex: 1;
+}
+.settingsGrid > .menu {
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+.settingsGrid > section {
+  max-width: 730px;
+  padding: 4px 12px 24px 0;
+}
+.config {
+  border-bottom: 1px solid var(--line);
+  min-height: 46px;
+  padding: 3px 0 13px;
+  flex-shrink: 0;
+}
+.config p {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.config > div {
+  min-width: 0;
+}
+.config select {
+  background: var(--nav);
+}
+.config input[type="color"] {
+  padding: 2px;
+  min-height: 30px;
+  width: 38px;
+}
+.themeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 7px;
+}
+.themeGrid button {
+  justify-content: flex-start;
+}
+.themeGrid i {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.settings .options {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings .options > .setting {
+  border: 0;
+}
+.empty,
+.skeleton {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 15px;
+  min-height: 220px;
+  text-align: center;
+}
+.empty > svg {
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.empty strong {
+  font-size: 1.12em;
+}
+.empty button {
+  margin-top: 10px;
+}
+.skeleton {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 16px;
+}
+.skeleton i {
+  width: 100%;
+  height: 38px;
+  border-radius: 6px;
+  background: var(--nav);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* The file surface has two independent constraints: the width left after the
+   navigation rail, and the width left after opening or resizing Details. */
+.page:has(> .browser) {
+  position: relative;
+  container: driveSpace / inline-size;
+}
+.workspace.browser {
+  container: filesPane / inline-size;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: clamp(16px, 3vh, 28px) clamp(16px, 2.45cqw, 36px) 10px;
+  gap: 12px;
+}
+.browser .pagehead {
+  flex: none;
+  min-height: 36px;
+}
+.browser .pagehead > .row:last-child {
+  flex: none;
+  gap: 4px;
+}
+.browser .uploadFiles {
+  margin-left: 6px;
+}
+.browser .crumbs {
+  flex: 1 1 auto;
+  gap: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.crumbs button.subtle {
+  padding-inline: 5px;
+  font-size: 1.06em;
+  min-width: 40px;
+  flex: 0 1 auto;
+  gap: 7px;
+}
+.crumbs button.subtle:first-child {
+  padding-left: 0;
+}
+.crumbs button.subtle:last-child {
+  color: var(--ink);
+  font-weight: 625;
+  letter-spacing: -0.035em;
+  font-size: 1.48em;
+  min-width: min(80px, 100%);
+}
+.crumbs button.subtle svg {
+  color: var(--muted);
+  width: 14px;
+}
+.crumbs button.subtle:only-child {
+  font-size: 1.7em;
+}
+.browser .toolbar {
+  flex: none;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+.fileSearch {
+  flex: 1 1 140px;
+  border: 1px solid var(--line);
+  background: var(--nav);
+  color: var(--muted);
+  height: 34px;
+  padding-inline: 10px 3px;
+  border-radius: 7px;
+}
+.fileSearch:focus-within,
+.filterControl:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.toolbar .fileSearch input {
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 0.96em;
+  color: var(--ink);
+}
+.fileSearch button.icon {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+}
+.filterControl {
+  position: relative;
+  flex: none;
+  border-radius: 7px;
+}
+.filterControl > svg {
+  display: none;
+}
+.filterControl select {
+  height: 34px;
+  width: 108px;
+  padding: 0 7px;
+  font-size: 0.94em;
+  color: var(--sub);
+  background: var(--nav);
+  border-radius: 7px;
+}
+.sortControl select {
+  width: 118px;
+}
+.filterControl select:hover {
+  border-color: var(--soft);
+}
+.filterControl.applied select {
+  color: var(--violet);
+  border-color: var(--accent);
+}
+.toolbar .viewSwitch {
+  gap: 1px;
+  padding: 2px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--nav);
+  border: 1px solid var(--line);
+}
+.toolbar .viewSwitch button.icon {
+  width: 29px;
+  height: 28px;
+  border-radius: 5px;
+}
+.toolbar button.icon.active {
+  background: var(--mix);
+  color: var(--violet);
+}
+.browser .micro.between {
+  flex: none;
+  min-height: 24px;
+}
+.browser button.clearSelection {
+  font-size: 1em;
+  height: 24px;
+  min-height: 0;
+  padding: 0 5px;
+}
+.browser button.clearSelection svg {
+  width: 13px;
+}
+/* Keep real select controls (and their keyboard support) in compact mode. */
+@container filesPane (max-width: 640px) {
+  .browser .toolbar {
+    gap: 5px;
+  }
+  .filterControl select {
+    width: 92px;
+  }
+  .sortControl select {
+    width: 104px;
+  }
+  .toolbar .viewSwitch button.icon {
+    width: 26px;
+  }
+}
+@container filesPane (max-width: 558px) {
+  .toolbar .filterControl {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    background: var(--nav);
+    color: var(--sub);
+    border: 1px solid var(--line);
+  }
+  .toolbar .filterControl:hover {
+    background: var(--hover);
+  }
+  .toolbar .filterControl.applied {
+    background: var(--mix);
+    color: var(--violet);
+    border-color: var(--accent);
+  }
+  .filterControl > svg {
+    display: block;
+  }
+  .toolbar .filterControl select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+  .browser .crumbs button.subtle {
+    font-size: 1em;
+    gap: 3px;
+    padding-inline: 2px;
+  }
+  .browser .crumbs button.subtle:last-child {
+    font-size: 1.3em;
+  }
+}
+@container filesPane (max-width: 470px) {
+  .browser .toolbar {
+    gap: 3px;
+  }
+  .toolbar .fileSearch {
+    padding-left: 7px;
+    gap: 5px;
+  }
+  .browser .uploadFiles {
+    padding: 0;
+    width: 34px;
+  }
+  .browser .uploadFiles span {
+    display: none;
+  }
+  .toolbar .viewSwitch button.icon,
+  .toolbar > button.icon {
+    width: 26px;
+  }
+  .toolbar .filterControl {
+    width: 28px;
+  }
+  .browser .fileSearch input {
+    font-size: 0.89em;
+  }
+}
+.homeDrop {
+  height: 78px;
+  border: 1px dashed var(--accent);
+  background: var(--mix);
+  color: var(--violet);
+  white-space: normal;
+  flex-shrink: 0;
+}
+.files {
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  outline: none;
+}
+.files:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+.virtual {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  width: 100%;
+  gap: 8px;
+}
+.fileRow {
+  display: grid;
+  grid-template-columns:
+    minmax(75px, 1fr) minmax(84px, 22%) minmax(62px, 14%)
+    30px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 7px;
+  cursor: default;
+  min-width: 0;
+}
+.fileRow:not(.selected):hover {
+  background: var(--hover);
+}
+.fileRow > span,
+.headings {
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.fileRow.selected {
+  border-radius: 6px;
+}
+.fileName {
+  font-weight: 475;
+  gap: 11px;
+}
+.headings {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+  height: 32px;
+  z-index: 1;
+}
+.thumb {
+  object-fit: cover;
+  flex-shrink: 0;
+  border-radius: 4px;
+  max-height: 100%;
+}
+.gridView .fileRow {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  position: relative;
+  margin-bottom: 8px;
+  padding: 12px;
+  min-width: 0;
+  justify-content: center;
+  overflow: hidden;
+}
+.gridView .fileName {
+  flex-direction: column;
+  justify-content: center;
+  max-width: 100%;
+  height: 100%;
+}
+.gridView .fileName > .truncate {
+  max-width: 100%;
+}
+.gridView .fileName .thumb {
+  width: 100%;
+  height: calc(100% - 31px);
+}
+.gridView .more {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  background: var(--nav);
+}
+.load {
+  display: flex;
+  margin: 12px auto;
+}
+.inspector {
+  position: relative;
+  width: clamp(260px, var(--panel), calc(100cqw - 426px));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--nav);
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  flex: none;
+}
+.inspector .detailHeader {
+  padding: 10px 12px 10px 17px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.inspector .detailContent {
+  padding: 16px;
+  gap: 13px;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.detailContent > * {
+  flex-shrink: 0;
+}
+.inspector .previewThumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(116px, 22vh, 218px);
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+  background: var(--base);
+}
+.inspector .previewThumb > svg {
+  width: 48px;
+  height: 48px;
+}
+.inspector .thumb {
+  position: absolute;
+  inset: 7px;
+  border-radius: 3px;
+  width: calc(100% - 14px);
+  height: calc(100% - 14px);
+  object-fit: contain;
+}
+.previewCue {
+  position: absolute;
+  opacity: 0;
+  right: 7px;
+  bottom: 7px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--raised);
+  padding: 5px;
+  border-radius: 6px;
+}
+.previewCue svg {
+  width: 15px;
+  height: 15px;
+}
+.previewThumb:is(:hover, :focus-visible) .previewCue {
+  opacity: 1;
+}
+.inspector .detailName {
+  line-height: 1.42;
+  font-size: 1.1em;
+  letter-spacing: -0.02em;
+}
+.inspector .detailControls {
+  gap: 7px;
+}
+.detailControls > button.icon {
+  height: 34px;
+  width: 34px;
+  border-color: var(--line);
+  color: var(--sub);
+}
+.inspector .accessSummary {
+  justify-content: flex-start;
+  padding: 10px 11px;
+  gap: 10px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.4;
+}
+.accessSummary > svg:first-child {
+  color: var(--violet);
+}
+.accessSummary > svg:last-child {
+  color: var(--muted);
+  width: 14px;
+}
+.accessSummary small {
+  margin-top: 1px;
+}
+.inspector h3,
+.inspector p,
+.inspector dd {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.inspector dl > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.inspector dt {
+  flex: none;
+  color: var(--muted);
+}
+.inspector dd {
+  text-align: right;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.detailNotes,
+.detailContent .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.detailNotes p {
+  white-space: pre-wrap;
+}
+.detailContent .multiList > * {
+  padding-block: 5px;
+}
+.toolbar .filterControl.narrowView {
+  display: none;
+}
+@container driveSpace (max-width:685px) {
+  .inspector {
+    width: clamp(260px, var(--panel), calc(100cqw - 338px));
+  }
+  .workspace.browser {
+    padding-inline: 12px;
+  }
+}
+@container filesPane (max-width:380px) {
+  .toolbar .viewSwitch {
+    display: none;
+  }
+  .toolbar .filterControl.narrowView {
+    display: grid;
+  }
+  .toolbar .fileSearch > svg {
+    display: none;
+  }
+  .toolbar .fileSearch {
+    gap: 0;
+  }
+  .browser .crumbs button.subtle {
+    min-width: 32px;
+  }
+  .browser .crumbs button.subtle:last-child {
+    min-width: 74px;
+  }
+  .browser .pagehead > .row:last-child {
+    gap: 1px;
+  }
+  .browser .pagehead .uploadFiles {
+    margin-left: 2px;
+  }
+  .browser .pagehead .icon {
+    width: 26px;
+  }
+  .browser .micro.between {
+    font-size: 11px;
+  }
+}
+@container filesPane (max-width:520px) {
+  .files:not(.gridView) .fileRow {
+    grid-template-columns: minmax(0, 1fr) 75px 30px;
+    gap: 6px;
+  }
+  .files:not(.gridView) .fileRow > :nth-child(2) {
+    display: none;
+  }
+}
+.files:not(.gridView) .fileRow.selected {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.files .fileRow.selected .fileName {
+  color: var(--ink);
+}
+.files .fileRow.selected .more {
+  color: var(--violet);
+}
+.files .fileRow > span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.files .linkFlag {
+  color: var(--violet);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.gridView .linkFlag {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+}
+.files:not(.gridView) .fileName > .thumb {
+  width: 24px;
+  height: 25px;
+  object-fit: contain;
+}
+.files .headings {
+  font-size: 1em;
+}
+.files .headings span {
+  font-weight: 500;
+}
+.files .fileRow:not(.headings) > span {
+  font-size: 0.9em;
+}
+.files .fileRow:has(.more:focus-visible) {
+  background: var(--hover);
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.viewer.max {
+  position: fixed;
+  inset: 0;
+  background: var(--base);
+  padding: 12px;
+  z-index: 13;
+}
+.viewer .canvas {
+  width: 100%;
+  height: 68vh;
+  overflow: auto;
+  position: relative;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.viewer.max .canvas {
+  flex: 1;
+}
+.canvas > * {
+  margin: auto;
+  flex-shrink: 0;
+}
+.canvas video {
+  max-width: 100%;
+  max-height: 100%;
+}
+.canvas canvas {
+  max-width: none;
+}
+.canvas .pdfControls {
+  background: var(--raised);
+  border-radius: 8px;
+  position: sticky;
+  top: 6px;
+  margin: 6px auto;
+  z-index: 1;
+}
+.canvas pre {
+  width: 100%;
+  padding: 20px;
+  line-height: 1.65;
+  user-select: text;
+  margin: 0;
+}
+.hljs-comment {
+  color: var(--muted);
+}
+.hljs-string,
+.hljs-number {
+  color: var(--ok);
+}
+.hljs-keyword,
+.hljs-attr,
+.hljs-name {
+  color: var(--violet);
+}
+.hljs-title,
+.hljs-variable {
+  color: var(--warn);
+}
+@media (max-width: 1050px) {
+  .settingsGrid {
+    gap: 14px;
+  }
+  .settingsGrid > .menu {
+    padding-right: 7px;
+  }
+  .themeGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .viewer > .row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 610px) {
+  .dialog {
+    gap: 10px;
+    padding: 14px;
+  }
+  .steps > button {
+    padding: 7px;
+  }
+  .accounts {
+    gap: 9px;
+  }
+  .settings {
+    padding-top: 16px;
+    gap: 12px;
+  }
+}
+
+/* Shortcuts are local to the active Drive account. */
+.homeShortcuts,
+.pinTargets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  flex: none;
+  padding: 2px 1px 6px;
+}
+.homeShortcuts > *,
+.pinTargets > * {
+  flex: none;
+}
+.homeShortcuts p {
+  flex: 1 0 166px;
+  max-width: 43ch;
+  line-height: 1.4;
+  margin-left: 4px;
+}
+.homeShortcuts .openQuick {
+  background: var(--mix);
+  border-color: transparent;
+  color: var(--violet);
+}
+.savedItem {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  gap: 0;
+  background: var(--nav);
+  padding-inline: 2px;
+}
+.savedItem button.subtle {
+  max-width: 188px;
+  height: 31px;
+  color: var(--sub);
+}
+.savedItem button.subtle svg,
+.pinTargets > span svg {
+  color: var(--violet);
+}
+.savedItem button.icon {
+  height: 26px;
+  min-height: 0;
+  width: 26px;
+}
+.savedItem button.icon > svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.pinTargets > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.94em;
+}
+.pinTargets button {
+  min-height: 29px;
+  padding: 4px 10px;
+  font-size: 0.95em;
+  background: var(--nav);
+  max-width: 178px;
+}
+.pinTargets button[aria-pressed="true"] {
+  background: var(--mix);
+  color: var(--violet);
+  border-color: transparent;
+}
+.renameFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.batchRename label {
+  font-size: 0.95em;
+  color: var(--sub);
+}
+.renameFields input {
+  margin-top: 4px;
+}
+.dialog .batchRename input[type="number"] {
+  width: 85px;
+}
+.batchRename .renamePreview {
+  min-height: 68px;
+  max-height: 26vh;
+  border-block: 1px solid var(--line);
+}
+.renamePreview > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding-block: 8px;
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.renamePreview > div:first-child {
+  border-top: none;
+}
+.renamePreview > div > :first-child,
+.renamePreview svg {
+  color: var(--muted);
+}
+.stack.batchRename {
+  min-height: 0;
+}
+.browser .multiList > b {
+  display: block;
+  color: var(--sub);
+}
+.browser .multiList {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.transferPage .tabs {
+  margin-top: 14px;
+}
+.transferTools {
+  position: sticky;
+  top: -28px;
+  z-index: 2;
+  background: var(--base);
+  padding: 10px 1px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.transferFilters .fileSearch input {
+  width: 100%;
+  padding: 0;
+  outline: none;
+  background: none;
+  border: none;
+  color: var(--ink);
+}
+.transferFilters select {
+  background: var(--nav);
+  height: 34px;
+  padding: 0 7px;
+  flex: none;
+  font-size: 0.94em;
+}
+.transferTools .transferActions {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+  min-height: 29px;
+}
+.transferActions span {
+  color: var(--muted);
+  font-size: 0.93em;
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.transferActions button {
+  min-height: 29px;
+  gap: 6px;
+  font-size: 0.92em;
+  padding: 3px 8px;
+  background: var(--nav);
+}
+.transferActions button > svg.lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--violet);
+}
+.transferPage .job {
+  gap: 12px;
+}
+.job .state,
+.previewCount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.previewCount {
+  padding: 0 8px;
+}
+.viewer > .row {
+  flex-wrap: wrap;
+}
+.viewer > .row > .row {
+  flex: none;
+}
+@media (max-width: 990px) {
+  .job.row {
+    gap: 7px;
+  }
+  .job .state {
+    font-size: 0.88em;
+  }
+  .job .tile {
+    width: 30px;
+    height: 30px;
+  }
+  .job .icon {
+    width: 27px;
+  }
+  .transferFilters select {
+    max-width: 124px;
+  }
+  .transferPage .tabs {
+    margin-block: 7px;
+  }
+}
+@container filesPane (max-width:380px) {
+  .browser .pagehead > .row:last-child .icon {
+    width: 23px;
+  }
+  .browser .crumbs button.subtle {
+    flex: none;
+  }
+  .browser .crumbs button.subtle:last-child {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .toolbar .fileSearch:has(button) {
+    padding-left: 4px;
+  }
+}
+
+.batchRename input:not([type="number"]) {
+  width: 100%;
+}
+@container filesPane (max-width:380px) {
+  .browser .crumbs button.subtle:not(:last-child):not(:nth-last-child(2)) {
+    display: none;
+  }
+  .browser .crumbs button.subtle:nth-last-child(2) {
+    flex: 0 1 auto;
+    min-width: 40px;
+  }
+  .browser .crumbs button.subtle:last-child {
+    max-width: calc(100% - 42px);
+  }
+  .browser .crumbs button.subtle:only-child {
+    max-width: 100%;
+  }
+}
