@@ -145,10 +145,50 @@ test(
         "archive:delivered",
       ];
       run(copy);
+      const hits = JSON.parse(
+        run([
+          "lsjson",
+          "--no-mimetype",
+          "--no-modtime",
+          "--files-only",
+          "--recursive",
+          "--max-depth",
+          "12",
+          "inbox:",
+        ]),
+      );
+      assert.ok(hits.some((f) => f.Path === "batch/nested/input.dat"));
+      const stat = (p) =>
+        JSON.parse(run(["lsjson", "--stat", "--no-mimetype", p]));
+      assert.equal(stat("inbox:batch").IsDir, true);
+      assert.equal(stat("inbox:batch/nested/input.dat").IsDir, false);
+      const sum = (p) =>
+        run(["hashsum", "SHA-256", "--download", p]).trim().split(/\s+/)[0];
+      const a = "inbox:batch/nested/input.dat",
+        b = "archive:delivered/nested/input.dat";
+      assert.match(sum(a), /^[a-f0-9]{64}$/);
+      assert.equal(sum(a), sum(b));
+      run([
+        "check",
+        "--one-way",
+        "--download",
+        "inbox:batch",
+        "archive:delivered",
+      ]);
       run(["check", "--download", "inbox:batch", "archive:delivered"]);
       writeFileSync(file, Buffer.from("an unrelated replacement"));
       run(["copyto", file, "inbox:batch/nested/input.dat"]);
       run(copy);
+      assert.notEqual(sum(a), sum(b));
+      assert.throws(() =>
+        run([
+          "check",
+          "--one-way",
+          "--download",
+          "inbox:batch",
+          "archive:delivered",
+        ]),
+      );
       const output = join(root, "restored.dat");
       run(["copyto", "archive:delivered/nested/input.dat", output]);
       assert.deepEqual(readFileSync(output), original);

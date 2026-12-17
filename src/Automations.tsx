@@ -54,6 +54,10 @@ const initial = (i = 0) => ({
   daily: String(presets[i][4]),
   interval: 0,
   manual: false,
+  startup: false,
+  waitMinutes: 0,
+  modifiedDays: 0,
+  folderContains: "",
   branchExtensions: "",
   branchParent: "",
   branchLabel: "",
@@ -113,13 +117,15 @@ export default function Automations() {
     toggle(true);
     show(undefined);
   }
-  const summary = draft.manual
-    ? "Manual run"
-    : draft.interval
-      ? "Every " + draft.interval + " min"
-      : draft.daily
-        ? "Daily at " + draft.daily
-        : "New or changed file";
+  const summary = draft.startup
+    ? "On next app launch"
+    : draft.manual
+      ? "Manual run"
+      : draft.interval
+        ? "Every " + draft.interval + " min"
+        : draft.daily
+          ? "Daily at " + draft.daily
+          : "New or changed file";
   return (
     <div className="workspace scroll bench">
       <div className="row between flex-wrap">
@@ -177,6 +183,10 @@ export default function Automations() {
                       daily: r.daily,
                       interval: r.interval || 0,
                       manual: !!r.manual,
+                      startup: !!r.startup,
+                      waitMinutes: r.waitMinutes || 0,
+                      modifiedDays: r.modifiedDays || 0,
+                      folderContains: r.folderContains || "",
                       extensions: r.extensions,
                       contains: r.contains,
                       minimum: r.minimum,
@@ -239,17 +249,20 @@ export default function Automations() {
                 {r.public ? <Link2 /> : <Lock />}
               </div>
               <small>
-                {r.manual
-                  ? "Manual"
-                  : r.interval
-                    ? "Every " + r.interval + " min"
-                    : r.daily
-                      ? "Every day at " + r.daily
-                      : "On change"}{" "}
+                {r.startup
+                  ? "On app launch"
+                  : r.manual
+                    ? "Manual"
+                    : r.interval
+                      ? "Every " + r.interval + " min"
+                      : r.daily
+                        ? "Every day at " + r.daily
+                        : "On change"}{" "}
                 ·{" "}
                 {r.public
                   ? "Anyone with the link can view"
                   : "No new permissions"}
+                {r.waitMinutes ? " · Wait " + r.waitMinutes + " min" : ""}
                 {r.copy ? " · Auto-copy" : ""}
                 {r.group ? " · Dated folders" : ""}
               </small>
@@ -363,17 +376,20 @@ export default function Automations() {
                 Run
                 <select
                   value={
-                    draft.manual
-                      ? "manual"
-                      : draft.interval
-                        ? "interval"
-                        : draft.daily
-                          ? "day"
-                          : "change"
+                    draft.startup
+                      ? "startup"
+                      : draft.manual
+                        ? "manual"
+                        : draft.interval
+                          ? "interval"
+                          : draft.daily
+                            ? "day"
+                            : "change"
                   }
                   onChange={(e) =>
                     patch({
                       daily: e.target.value === "day" ? "18:00" : "",
+                      startup: e.target.value === "startup",
                       manual: e.target.value === "manual",
                       interval: e.target.value === "interval" ? 15 : 0,
                     })
@@ -382,9 +398,16 @@ export default function Automations() {
                   <option value="change">On new or changed files</option>
                   <option value="day">Once a day</option>
                   <option value="interval">Recurring interval</option>
+                  <option value="startup">On app launch</option>
                   <option value="manual">Manual only</option>
                 </select>
               </label>
+              {draft.startup && (
+                <small>
+                  Checks once per launch when this account is active, starting
+                  next launch. Use Run now to check earlier.
+                </small>
+              )}
               {draft.interval > 0 && (
                 <label>
                   Interval
@@ -416,7 +439,9 @@ export default function Automations() {
                 <input
                   type="checkbox"
                   checked={draft.recurse}
-                  onChange={() => patch({ recurse: !draft.recurse })}
+                  onChange={() =>
+                    patch({ recurse: !draft.recurse, folderContains: "" })
+                  }
                 />{" "}
                 Include subfolders
               </label>
@@ -470,6 +495,34 @@ export default function Automations() {
                 />
               </label>
               <label>
+                Modified in last days · 0 for any
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={draft.modifiedDays}
+                  onChange={(e) =>
+                    patch({
+                      modifiedDays: Math.min(
+                        3650,
+                        Math.max(0, Math.floor(+e.target.value)),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              {draft.recurse && (
+                <label>
+                  Subfolder path contains
+                  <input
+                    maxLength={120}
+                    placeholder="Exports/Final"
+                    value={draft.folderContains}
+                    onChange={(e) => patch({ folderContains: e.target.value })}
+                  />
+                </label>
+              )}
+              <label>
                 Match
                 <select
                   value={draft.logic}
@@ -504,6 +557,27 @@ export default function Automations() {
                 <h3>Upload to Google Drive</h3>
               </div>
             </div>
+            <label className="field">
+              Delay before transfer · minutes
+              <input
+                type="number"
+                min={0}
+                max={10080}
+                value={draft.waitMinutes}
+                onChange={(e) =>
+                  patch({
+                    waitMinutes: Math.min(
+                      10080,
+                      Math.max(0, Math.floor(+e.target.value)),
+                    ),
+                  })
+                }
+              />
+            </label>
+            <small>
+              Applies to both routes. Modified date and subfolder filters always
+              apply, regardless of match mode.
+            </small>
             <label className="field">
               Upload name · optional
               <input
@@ -635,6 +709,9 @@ export default function Automations() {
                   ask(
                     "Enable " + draft.title + "?",
                     summary +
+                      (draft.waitMinutes
+                        ? " with a " + draft.waitMinutes + " minute delay"
+                        : "") +
                       " in " +
                       draft.source +
                       " → " +

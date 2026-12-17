@@ -28,6 +28,11 @@ struct Rule {
     interval: u64,
     next: i64,
     manual: bool,
+    startup: bool,
+    session: String,
+    modified_days: u64,
+    folder_contains: String,
+    wait_minutes: u64,
     requested: bool,
     branch_extensions: String,
     branch_parent: String,
@@ -140,8 +145,15 @@ fn branch(r: &Rule, p: &Path) -> bool {
             .any(|s| s.trim().trim_start_matches('.').eq_ignore_ascii_case(ext))
 }
 fn compile(r: &Rule) -> R<()> {
+    if r.modified_days > 3650
+        || r.wait_minutes > 10080
+        || r.folder_contains.len() > 512
+        || (!r.recurse && !r.folder_contains.trim().is_empty())
+    {
+        return Err("Check the modification window, subfolder filter and delay.".into());
+    }
     if !matches!(r.interval, 0 | 1 | 5 | 15 | 30 | 60 | 360 | 1440)
-        || [r.interval > 0, !r.daily.is_empty(), r.manual]
+        || [r.interval > 0, !r.daily.is_empty(), r.manual, r.startup]
             .into_iter()
             .filter(|x| *x)
             .count()
@@ -171,6 +183,9 @@ fn compile(r: &Rule) -> R<()> {
         return Err("Check the filter logic and upload name.".into());
     }
     let mut nodes = vec!["watch", "filter"];
+    if r.wait_minutes > 0 {
+        nodes.push("wait")
+    }
     if r.optimize {
         nodes.push("optimize")
     }
@@ -187,7 +202,10 @@ fn compile(r: &Rule) -> R<()> {
     let mut edges = nodes.windows(2).map(|w| [w[0], w[1]]).collect::<Vec<_>>();
     if !r.branch_parent.is_empty() {
         nodes.push("alternate");
-        edges.push(["filter", "alternate"]);
+        edges.push([
+            if r.wait_minutes > 0 { "wait" } else { "filter" },
+            "alternate",
+        ]);
     }
     let expected = json!({"version":1,"nodes":nodes,"edges":edges});
     if r.graph != expected {
@@ -215,7 +233,25 @@ fn output_name(template: &str, input: &str, n: u64) -> R<String> {
     security::name(&format!("{base}{ext}")).map(str::to_owned)
 }
 type Scan = HashMap<String, (PathBuf, String)>;
+fn in_scope(r: &Rule, p: &Path, stamp: u64, time: i64) -> bool {
+    if r.modified_days > 0 && (stamp as i128) < (time as i128 - r.modified_days as i128 * 86400000)
+    {
+        return false;
+    }
+    let q = r.folder_contains.trim().replace('\\', "/").to_lowercase();
+    q.is_empty()
+        || p.strip_prefix(&r.source)
+            .ok()
+            .and_then(Path::parent)
+            .is_some_and(|dir| {
+                dir.to_string_lossy()
+                    .replace('\\', "/")
+                    .to_lowercase()
+                    .contains(&q)
+            })
+}
 fn scan(r: &Rule) -> R<Scan> {
+    let time = now();
     if !r.source.is_dir() || r.source.parent().is_none() || !regular(&r.source) {
         return Err("Choose an available local folder, excluding drive roots and links.".into());
     }
@@ -241,11 +277,15 @@ fn scan(r: &Rule) -> R<Scan> {
         if !selected(r, p, meta.len()) {
             continue;
         }
+        let mtime = queue::stamp(p)?;
+        if !in_scope(r, p, mtime / 1_000_000, time) {
+            continue;
+        }
         let hash = base64::Engine::encode(
             &base64::engine::general_purpose::URL_SAFE_NO_PAD,
             Sha256::digest(p.to_string_lossy().as_bytes()),
         );
-        let stamp = format!("{}:{}", queue::stamp(p)?, meta.len());
+        let stamp = format!("{}:{}", mtime, meta.len());
         files.insert(hash, (p.to_owned(), stamp));
         if files.len() > 10000 {
             return Err("Narrow the rule to 10,000 matching files or fewer.".into());
@@ -263,9 +303,16 @@ pub fn discover(source: PathBuf) -> R<Vec<PathBuf>> {
     .map(|v| v.0)
     .collect())
 }
+fn session_id() -> &'static str {
+    static SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SESSION.get_or_init(uuid)
+}
 fn due(r: &Rule, now: chrono::DateTime<chrono::Local>) -> bool {
     if r.requested {
         return true;
+    }
+    if r.startup {
+        return r.session != session_id();
     }
     if r.manual {
         return false;
@@ -334,6 +381,7 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
         r.id = uuid();
         r.enabled = true;
         r.requested = false;
+        r.session = session_id().into();
         r.next = 0;
         r.count = 0;
         r.last = 0;
@@ -415,6 +463,7 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
         };
         let old = (
             r.warning.clone(),
+            r.session.clone(),
             r.day.clone(),
             r.seen.len(),
             r.requested,
@@ -498,6 +547,12 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                         j.name = output_name(&r.rename, &j.name, r.count + i as u64 + 1)?;
                     }
                 }
+                if r.wait_minutes > 0 {
+                    let at = now() + r.wait_minutes.min(10080) as i64 * 60000;
+                    for j in &mut jobs {
+                        j.start_at = at
+                    }
+                }
                 for k in ready.iter() {
                     r.seen.insert(k.clone(), current[k].1.clone());
                 }
@@ -505,6 +560,9 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                 r.last = now();
             }
             if complete {
+                if r.startup {
+                    r.session = session_id().into()
+                }
                 r.requested = false;
                 if r.interval > 0 {
                     r.next = now() + r.interval as i64 * 60000
@@ -530,6 +588,7 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
         } else if old
             != (
                 r.warning.clone(),
+                r.session.clone(),
                 r.day.clone(),
                 r.seen.len(),
                 r.requested,
@@ -559,6 +618,36 @@ pub async fn run(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn startup_and_elapsed_guards() {
+        let mut r = Rule {
+            startup: true,
+            recurse: true,
+            modified_days: 2,
+            folder_contains: "CUTS".into(),
+            source: "archive".into(),
+            wait_minutes: 5,
+            graph: json!({"version":1,"nodes":["watch","filter","wait","upload"],"edges":[["watch","filter"],["filter","wait"],["wait","upload"]]}),
+            ..Default::default()
+        };
+        assert!(compile(&r).is_ok());
+        assert!(due(&r, chrono::Local::now()));
+        r.session = session_id().into();
+        assert!(!due(&r, chrono::Local::now()));
+        r.requested = true;
+        assert!(due(&r, chrono::Local::now()));
+        r.interval = 1;
+        assert!(compile(&r).is_err());
+        let t = 5 * 86400000;
+        assert!(in_scope(
+            &r,
+            Path::new("archive/cuts/episode.mp4"),
+            t as u64,
+            t
+        ));
+        assert!(!in_scope(&r, Path::new("archive/cuts/episode.mp4"), 0, t));
+        assert!(!in_scope(&r, Path::new("archive/cuts.mp4"), t as u64, t));
+    }
     #[test]
     fn validates_dependencies_and_conditions() {
         let mut r = Rule {

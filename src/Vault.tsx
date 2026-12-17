@@ -42,7 +42,10 @@ export default function Vault() {
   const { run, busy, error } = useBusy();
   const [state, set] = useState<Status>({ items: [], installed: true }),
     [selected, select] = useState(""),
-    [creating, create] = useState(false);
+    [creating, create] = useState(false),
+    [restoring, restoreMode] = useState(false),
+    [backup, chooseBackup] = useState(""),
+    [useCode, usingCode] = useState(false);
   const [mode, change] = useState<"unlock" | "change" | "recover">("unlock");
   const [remotes, sources] = useState<{ name: string; kind: string }[]>([]);
   const [remote, connect] = useState(""),
@@ -65,6 +68,9 @@ export default function Vault() {
   const id = current?.id;
   function clear() {
     revision.current++;
+    restoreMode(false);
+    chooseBackup("");
+    usingCode(false);
     list(undefined);
     cd("");
     save("");
@@ -135,12 +141,18 @@ export default function Vault() {
     const password = String(fields.get("password") || "");
     const next = String(fields.get("next") || "");
     if (
-      (creating || !current || mode !== "unlock") &&
-      String(fields.get("again")) !== (creating ? password : next)
+      (restoring || creating || !current || mode !== "unlock") &&
+      String(fields.get("again")) !==
+        (restoring ? next : creating || !current ? password : next)
     )
       throw Error("The passphrases do not match.");
-    const action =
-      creating || !current ? "create" : mode === "unlock" ? "unlock" : "change";
+    const action = restoring
+      ? "restore"
+      : creating || !current
+        ? "create"
+        : mode === "unlock"
+          ? "unlock"
+          : "change";
     form.reset();
     const v = revision.current;
     const response = await invoke<{ recovery: string; id: string } | null>(
@@ -149,7 +161,8 @@ export default function Vault() {
         id: id || "",
         password,
         new_password: next,
-        recovery: mode === "recover",
+        recovery: restoring ? useCode : mode === "recover",
+        folder: backup,
         name,
         remote,
         path: root,
@@ -159,6 +172,9 @@ export default function Vault() {
     if (v !== revision.current) return;
     change("unlock");
     create(false);
+    restoreMode(false);
+    chooseBackup("");
+    usingCode(false);
     title("");
     connect("");
     folder("");
@@ -206,6 +222,8 @@ export default function Vault() {
             <button
               disabled={busy}
               onClick={() => {
+                restoreMode(false);
+                chooseBackup("");
                 create(!creating);
                 change("unlock");
               }}
@@ -479,7 +497,11 @@ export default function Vault() {
         </>
       ) : (
         <form
-          key={(creating ? "create" : id) + mode}
+          key={
+            restoring
+              ? "restore" + String(useCode)
+              : (creating ? "create" : id) + mode
+          }
           className="well stack vaultKey"
           onSubmit={(e) => {
             e.preventDefault();
@@ -490,7 +512,56 @@ export default function Vault() {
           <div className="vaultShield">
             <ShieldCheck size={28} />
           </div>
-          {creating || !current ? (
+          {restoring ? (
+            <>
+              <h2>Restore a backup</h2>
+              <small>
+                Use a trusted Rivlea backup outside the app profile. Restores a
+                new local vault with a five-minute lock. The original stays
+                intact. Allow space for a full copy.
+              </small>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  task(
+                    run(async () => {
+                      const [path] = await call<string[]>("pick", {
+                        kind: "folder",
+                      });
+                      if (path) chooseBackup(path);
+                    }),
+                  )
+                }
+              >
+                <Folder />
+                <span title={backup} className="truncate">
+                  {backup || "Select backup folder"}
+                </span>
+              </button>
+              <label className="stack">
+                New vault name
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => title(e.target.value)}
+                  maxLength={48}
+                  placeholder="Restored archive"
+                />
+              </label>
+              <label className="stack">
+                Unlock backup with
+                <select
+                  value={useCode ? "code" : "pass"}
+                  onChange={(e) => usingCode(e.target.value === "code")}
+                  disabled={busy}
+                >
+                  <option value="pass">Original passphrase · Keys.kdbx</option>
+                  <option value="code">Recovery code · Recovery.kdbx</option>
+                </select>
+              </label>
+            </>
+          ) : creating || !current ? (
             <>
               <h2>Create an encrypted vault</h2>
               <label className="stack">
@@ -608,7 +679,13 @@ export default function Vault() {
             </>
           )}
           <label className="stack">
-            {mode === "recover" ? "Recovery code" : "Passphrase"}
+            {restoring
+              ? useCode
+                ? "Backup recovery code"
+                : "Backup passphrase"
+              : mode === "recover"
+                ? "Recovery code"
+                : "Passphrase"}
             <input
               autoComplete="off"
               type="password"
@@ -618,7 +695,7 @@ export default function Vault() {
               placeholder="At least 14 characters"
             />
           </label>
-          {mode !== "unlock" && (
+          {(restoring || mode !== "unlock") && (
             <label className="stack">
               New passphrase
               <input
@@ -630,7 +707,7 @@ export default function Vault() {
               />
             </label>
           )}
-          {(creating || !current || mode !== "unlock") && (
+          {(restoring || creating || !current || mode !== "unlock") && (
             <label className="stack">
               Repeat passphrase
               <input
@@ -644,16 +721,33 @@ export default function Vault() {
           <button
             className="primary"
             type="submit"
-            disabled={busy || !state.installed}
+            disabled={busy || !state.installed || (restoring && !backup)}
           >
             <Lock size={16} />
-            {creating || !current
-              ? "Create vault"
-              : mode === "unlock"
-                ? "Unlock"
-                : "Save new password"}
+            {restoring
+              ? busy
+                ? "Verifying backup…"
+                : "Restore and verify"
+              : creating || !current
+                ? "Create vault"
+                : mode === "unlock"
+                  ? "Unlock"
+                  : "Save new password"}
           </button>
-          {!creating && current && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              restoreMode(!restoring);
+              usingCode(false);
+              chooseBackup("");
+              change("unlock");
+              title("");
+            }}
+          >
+            {restoring ? "Cancel restore" : "Restore from backup"}
+          </button>
+          {!restoring && !creating && current && (
             <div className="row flex-wrap">
               {(["unlock", "change", "recover"] as const)
                 .filter((v) => v !== mode)

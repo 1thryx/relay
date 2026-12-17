@@ -77,3 +77,35 @@ export function available(page: Page, license: Entitlements = development) {
   const feature = access[page];
   return !feature || license.enabled(feature);
 }
+
+export type GroupMode = "Recent" | "Status" | "Type" | "Batch";
+export function groupTasks<
+  T extends {
+    id: string;
+    state: string;
+    kind: string;
+    created: number;
+    batch?: string;
+  },
+>(rows: T[], by: GroupMode) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key =
+      by === "Recent"
+        ? ""
+        : by === "Type"
+          ? row.kind
+          : by === "Batch"
+            ? row.batch
+              ? "Batch " + row.batch
+              : "Other tasks"
+            : row.state;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  return Array.from(groups.entries());
+}
+export function rememberCommand(saved: string[], name: string) {
+  return [name, ...saved.filter((n) => n !== name)].slice(0, 6);
+}

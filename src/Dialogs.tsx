@@ -45,6 +45,7 @@ import {
   openFile,
   web,
   reload,
+  running,
   ask,
   floating,
   type Listing,
@@ -59,13 +60,62 @@ import { AccessForm, roles, label } from "./Quick";
 import { Dialog, FileIcon, useBusy, IconButton, Waiting } from "./ui";
 import { bindings } from "./shortcuts";
 import { themes } from "./themes";
-import { available, fuzzy } from "./workModel";
+import { available, fuzzy, rememberCommand } from "./workModel";
 import { icons } from "./Layout";
 const BatchRename = lazy(() => import("./BatchRename"));
 const LinkTools = lazy(() => import("./LinkTools"));
 const Preview = lazy(() => import("./Preview"));
 function PaletteDialog() {
-  const { selected, accounts, active } = useApp();
+  const { selected, accounts, active, local, transfers } = useApp();
+  const recent = local.commands ?? [];
+  const rank = (name: string) => {
+    const i = recent.indexOf(name);
+    return i === -1 ? 10 : i;
+  };
+  async function bulk(action: "pause" | "resume") {
+    let changed = 0;
+    for (const job of transfers) {
+      if (get().active !== active) break;
+      const current = get().transfers.find((t) => t.id === job.id);
+      if (
+        !current ||
+        current.owner !== active ||
+        (action === "resume"
+          ? job.state !== "Paused" || current.state !== "Paused"
+          : !running(current) || !running(job))
+      )
+        continue;
+      try {
+        await cmd(action, job.id);
+        changed++;
+      } catch {
+        /* finished while the palette was open */
+      }
+    }
+    await reload();
+    toast(changed + " transfer requests accepted");
+  }
+  async function syncAll() {
+    const request = (action: string, id = "") =>
+      call<{ id: string; enabled: boolean }[]>("sync_pairs", {
+        action,
+        id,
+        uid: active,
+      });
+    const pairs = (await request("list")).filter((p) => p.enabled);
+    let count = 0;
+    for (const pair of pairs) {
+      if (get().active !== active) break;
+      const current = await request("list");
+      if (current.some((p) => p.id === pair.id && p.enabled)) {
+        await request("now", pair.id);
+        count++;
+      }
+    }
+    toast(
+      count ? count + " scheduled checks requested" : "No active sync pairs",
+    );
+  }
   const [q, query] = useState(""),
     [idx, index] = useState(0),
     [files, list] = useState<FileItem[]>([]);
@@ -161,6 +211,53 @@ function PaletteDialog() {
             },
           ]
         : []),
+      ...(transfers.some(running)
+        ? [
+            {
+              name: "Pause transfers",
+              icon: Command,
+              action: () => task(bulk("pause")),
+            },
+          ]
+        : []),
+      ...(transfers.some((t) => t.state === "Paused")
+        ? [
+            {
+              name: "Resume transfers",
+              icon: Command,
+              action: () =>
+                ask(
+                  "Resume paused transfers?",
+                  "Applies to this Drive account. Uploads use their original access settings.",
+                  () => bulk("resume"),
+                ),
+            },
+          ]
+        : []),
+      ...(active
+        ? [
+            {
+              name: "Synchronize all active folders",
+              icon: Command,
+              action: () =>
+                ask(
+                  "Check all active schedules?",
+                  "Runs stable scans for this account. Matching files can transfer automatically.",
+                  syncAll,
+                ),
+            },
+          ]
+        : []),
+      {
+        name: "Search all Drive accounts",
+        icon: Search,
+        action: () => go("Global Search"),
+      },
+      {
+        name: "Back up folders",
+        icon: Folder,
+        action: () => go("Folder Sync"),
+      },
       { name: "Upload files", icon: Upload, action: () => task(pick()) },
       {
         name: "New folder",
@@ -206,10 +303,21 @@ function PaletteDialog() {
         icon: Palette,
         action: () => pref({ theme: t, accent: "" }),
       })),
-    ].filter((a) => fuzzy(a.name, q)),
+    ]
+      .filter((a) => fuzzy(a.name, q))
+      .sort((a, b) => (q.trim() ? 0 : rank(a.name) - rank(b.name))),
   ];
   function choose(i: number) {
     if (items[i]) {
+      const name = items[i].name;
+      if (
+        active &&
+        i >= files.length &&
+        !["Open · ", "Search · ", "Switch to "].some((prefix) =>
+          name.startsWith(prefix),
+        )
+      )
+        saveLocal({ commands: rememberCommand(recent, name) });
       modal();
       items[i].action();
     }
@@ -248,6 +356,7 @@ function PaletteDialog() {
           >
             <I />
             <span className="flex-1 truncate">{name}</span>
+            {!q && recent.includes(name) && <small>Recent</small>}
             {idx === i && <ArrowRight />}
           </button>
         ))}

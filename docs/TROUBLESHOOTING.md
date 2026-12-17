@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## Copy and recovery checks in 0.6.0
+
+- **A copy cannot be verified.** Check the first reported item. A different file with the same name is left intact. Use a separate empty destination, check bandwidth and provider access, and retry with verification enabled.
+- **A provider is missing from search.** Choose Find connections, then select All connections. A listing over 16 MiB, a timeout or limited access can prevent results. Search covers the first 12 levels. Use the folder browser for deeper paths.
+- **A local version cannot be preserved.** Use a dedicated NTFS folder. Close editors, check folder permissions and available space, then preview again. Resolve failed jobs in Transfers first.
+- **A restored backup fails verification.** Keep the source untouched. Confirm that the key file and objects belong to the same export. Use the password from export time or the corresponding recovery code. Check for files renamed during download. See [recovery](VAULT.md).
+- **A launch rule has not run.** It starts on the next app launch when the right account is active. Check exclusions and the modification window. New files must be stable across two scans. Delayed tasks are visible in Transfers.
+
 ## Account, automation and Vault checks
 
 - **The wrong Drive appears after restart.** Open the avatar menu, select the settings button beside the starred account and clear its startup preference. Save. If Google asks for the wrong login on reconnect, cancel and choose the original email.

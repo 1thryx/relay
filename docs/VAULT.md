@@ -14,7 +14,17 @@
 
 **Export backup** creates a new folder with an `objects` directory and two encrypted databases, `Keys.kdbx` and `Recovery.kdbx`. Rivlea compares the copied encrypted objects with the source using rclone. Keep the entire folder together. A local vault can stage a snapshot inside the private Rivlea profile and queue an upload to Google Drive. Allow space for the staged copy and check every transfer. Check inherited sharing on the destination. Verify the downloaded backup separately.
 
-With the original profile, open the vault and use the passphrase or recovery flow above. Back up the entire profile and any remote configuration privately. Git contains neither. If the profile is lost, the current build supports manual recovery from the exported files.
+With the original profile, open the vault and use the passphrase or recovery flow above. Back up the entire profile and any remote configuration privately. Git contains neither. If the profile is lost, Rivlea 0.6.0 can import an intact copy of an exported backup.
+
+### Restore from backup
+
+1. Download the complete backup without changing filenames. Keep the original unchanged. Choose a private local folder outside Rivlea’s profile. Verify that the objects directory and at least one matching encrypted key database are present. Use only your own trusted backups.
+2. Lock any open vault. Open **Vault → Restore from backup** and select the folder containing the objects directory. Enter a new display name. Choose the passphrase used for Keys.kdbx at backup time or the code for Recovery.kdbx. Enter and confirm a new passphrase.
+3. Choose **Restore and verify**. Stay on this page with Windows unlocked. Rivlea copies ciphertext to a new local vault, checks it against the source, reads each restored file through rclone crypt and checks the count before registering the vault. Save the new recovery code separately. Check key documents and create a fresh backup. The source is unchanged.
+
+Restore supports Rivlea’s original KDBX4 settings, one to 10,000 encrypted files and a maximum depth of 128. The new copy locks after five minutes. Verification can detect unreadable objects. It cannot identify files missing from the supplied backup. A cancelled operation can leave unregistered ciphertext in the profile. The restored copy uses the same underlying file keys. Keep the original password or code for old exports. To rotate file keys, transfer verified copies into a new vault.
+
+### Manual recovery
 
 1. Work on a private copy. Preserve the unmodified backup. Download all encrypted objects without changing their names or directory layout.
 2. On a trusted PC use a compatible KeePass reader to open **Keys.kdbx** with the passphrase used for that backup, or **Recovery.kdbx** with the saved recovery code. Locate the Rivlea entry (Relay in older backups). Its **Password** and **password2** fields hold the two rclone configuration values. Treat them as keys even though rclone obscures their representation.

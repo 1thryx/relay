@@ -17,12 +17,12 @@ pub struct Pair {
     exclude: String,
     #[serde(default)]
     maximum: u64,
-}
-#[derive(Default)]
-struct Entry {
-    local: Option<(String, String, u64)>,
-    cloud: Option<Val>,
-    duplicate: bool,
+    #[serde(default)]
+    recursive: bool,
+    #[serde(default)]
+    omit: String,
+    #[serde(default)]
+    contains: String,
 }
 fn decision(
     local: Option<&str>,
@@ -60,6 +60,7 @@ fn included(pair: &Pair, name: &str, size: u64) -> bool {
             .any(|e| !e.is_empty() && e.eq_ignore_ascii_case(ext))
     };
     (pair.include.trim().is_empty() || accepts(&pair.include))
+        && name.to_lowercase().contains(&pair.contains.to_lowercase())
         && !accepts(&pair.exclude)
         && (pair.maximum == 0 || size <= pair.maximum.saturating_mul(1048576))
 }
@@ -79,18 +80,362 @@ fn check_dir(s: &App, p: &Path, scheduled: bool) -> R<()> {
     }
     Ok(())
 }
+#[derive(Clone, Default, serde::Deserialize, serde::Serialize)]
+pub struct Guard {
+    root: PathBuf,
+    canonical: PathBuf,
+    local: Option<String>,
+    remote: Option<String>,
+    both: bool,
+}
+fn safe_child(name: &str) -> bool {
+    !name.is_empty() && name == security::local(name) && automation::eligible(Path::new(name))
+}
+fn permits_folder(pair: &Pair, name: &str) -> bool {
+    pair.recursive
+        && safe_child(name)
+        && !pair
+            .omit
+            .split(',')
+            .any(|v| v.trim().eq_ignore_ascii_case(name))
+}
+fn checked_parent(root: &Path, canonical: &Path, path: &Path, create: bool) -> R<()> {
+    if !automation::regular(root) || root.canonicalize().map_err(err)? != canonical {
+        return Err("The local folder has moved. Compare again.".into());
+    }
+    let relative = path
+        .parent()
+        .ok_or("Missing folder.")?
+        .strip_prefix(root)
+        .map_err(err)?;
+    let mut dir = root.to_owned();
+    for part in relative.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Err("Invalid folder.".into());
+        };
+        dir.push(name);
+        if create && !dir.exists() {
+            if let Err(e) = std::fs::create_dir(&dir) {
+                if e.kind() != std::io::ErrorKind::AlreadyExists {
+                    return Err(err(e));
+                }
+            }
+        }
+        if !dir.is_dir()
+            || !automation::regular(&dir)
+            || !dir.canonicalize().map_err(err)?.starts_with(canonical)
+        {
+            return Err("Sync will not follow a shortcut or junction.".into());
+        }
+    }
+    Ok(())
+}
+async fn hash_local(path: &Path) -> R<(String, u64, u64)> {
+    let stamp = queue::stamp(path)?;
+    let mut f = tokio::fs::File::open(path).await.map_err(err)?;
+    let size = f.metadata().await.map_err(err)?.len();
+    let mut h = Md5::new();
+    let mut buf = vec![0; 262144];
+    loop {
+        let n = f.read(&mut buf).await.map_err(err)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    if stamp != queue::stamp(path)? || size != path.metadata().map_err(err)?.len() {
+        return Err("A file changed. Wait for writing to finish and compare again.".into());
+    }
+    Ok((
+        h.finalize().iter().map(|v| format!("{v:02x}")).collect(),
+        stamp,
+        size,
+    ))
+}
+pub async fn preflight(s: &App, j: &Job, parent: &str) -> R<()> {
+    let Some(g) = &j.sync_guard else {
+        return Ok(());
+    };
+    checked_parent(&g.root, &g.canonical, &j.path, j.download())?;
+    if j.kind == "folder" && (!j.path.is_dir() || !automation::regular(&j.path)) {
+        return Err("Local directory changed. Compare again.".into());
+    }
+    if !j.remote.is_empty() && !j.download() {
+        return Ok(());
+    }
+    if let Some(expected) = &g.local {
+        if !desk::valid(&j.path) || hash_local(&j.path).await?.0 != *expected {
+            return Err("Local file changed since review. Compare again.".into());
+        }
+    } else if j.download() && j.path.try_exists().map_err(err)? {
+        return Err("A destination file appeared after review. Compare again.".into());
+    }
+    if j.download() {
+        let tmp = download::part(j);
+        if tmp.try_exists().map_err(err)? && !automation::regular(&tmp) {
+            return Err("Unsafe partial download.".into());
+        }
+        let current = drive::get(s, &j.owner, &j.remote).await?;
+        if current["trashed"] == true
+            || (j.parent != "root"
+                && !current["parents"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|x| x == &j.parent)))
+            || current["md5Checksum"] != j.checksum
+            || current["name"] != j.name
+        {
+            return Err("Drive file changed since review. Compare again.".into());
+        }
+    } else if !j.replacement.is_empty() {
+        let current = drive::get(s, &j.owner, &j.replacement).await?;
+        if current["trashed"] == true
+            || (j.parent != "root"
+                && !current["parents"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|x| x == &j.parent)))
+            || current["md5Checksum"].as_str() != g.remote.as_deref()
+            || current["name"] != j.name
+        {
+            return Err("Drive file changed. Review its current revision first.".into());
+        }
+    } else {
+        let q = format!(
+            "trashed=false and '{}' in parents and name = '{}'",
+            security::id(parent)?,
+            drive::escape(&j.name)
+        );
+        let result = drive::list(s, &j.owner, &q, "name", "").await?;
+        if result["incompleteSearch"] == true
+            || !result["files"].as_array().is_some_and(Vec::is_empty)
+        {
+            return Err("Drive destination changed after review. Compare again.".into());
+        }
+    }
+    Ok(())
+}
+pub async fn finish_download(j: &Job, tmp: &Path) -> R<bool> {
+    let Some(g) = &j.sync_guard else {
+        return Ok(false);
+    };
+    checked_parent(&g.root, &g.canonical, &j.path, false)?;
+    if let Some(expected) = &g.local {
+        if !desk::valid(&j.path) || hash_local(&j.path).await?.0 != *expected {
+            return Err("Local file changed during download. Both originals were kept.".into());
+        }
+        // A hard link keeps the old bytes even after the same-volume atomic rename.
+        let dir = j.path.parent().ok_or("Missing destination.")?;
+        let saved = if g.both {
+            dir.join(version_name(
+                &j.name,
+                "local",
+                j.id.get(..8).ok_or("Invalid job identifier.")?,
+            ))
+        } else {
+            let d = dir.join(".rivlea-versions");
+            if !d.exists() {
+                std::fs::create_dir(&d).map_err(err)?;
+            }
+            if !automation::regular(&d) || !d.is_dir() {
+                return Err("Unsafe recovery folder.".into());
+            }
+            d.join(version_name(
+                &j.name,
+                "previous",
+                j.id.get(..8).ok_or("Invalid job identifier.")?,
+            ))
+        };
+        std::fs::hard_link(&j.path,&saved).map_err(|_|"Unable to preserve the local version. Use an NTFS folder and check for name collisions.")?;
+        std::fs::rename(tmp, &j.path).map_err(err)?;
+    } else {
+        std::fs::hard_link(tmp, &j.path).map_err(|_| {
+            "Could not reserve this download name. Check for new files and use NTFS."
+        })?;
+    }
+    Ok(true)
+}
+fn backup_status(tree: &BTreeMap<String, Item>, dest: &str, value: &str) -> &'static str {
+    match tree.get(&dest.to_lowercase()) {
+        Some(t) if !t.blocked && t.cloud.as_ref().is_some_and(|c| c["md5Checksum"] == value) => {
+            "Backed up"
+        }
+        Some(_) => "Name collision",
+        None if dest.chars().count() > 160 => "Name collision",
+        None => "Backup",
+    }
+}
+fn version_name(n: &str, kind: &str, suffix: &str) -> String {
+    let (stem, extension) = n.rfind('.').map(|i| n.split_at(i)).unwrap_or((n, ""));
+    format!("{stem} ({kind} {suffix}){extension}")
+}
+#[derive(Default)]
+struct Item {
+    name: String,
+    local: Option<(String, u64, u64)>,
+    dir: bool,
+    cloud: Option<Val>,
+    blocked: bool,
+}
+fn protect_name(slot: &mut Item, name: &str) {
+    if !slot.name.is_empty() && slot.name != name {
+        slot.blocked = true;
+    }
+    slot.name = name.to_owned();
+}
+struct Level {
+    path: PathBuf,
+    prefix: String,
+    local: bool,
+    remote: Option<String>,
+    depends: String,
+    depth: u8,
+}
+async fn scan_local(
+    level: &Level,
+    p: &Pair,
+    tree: &mut BTreeMap<String, Item>,
+    canonical: &Path,
+) -> R<()> {
+    if !level.local {
+        return Ok(());
+    }
+    let mut dir = tokio::fs::read_dir(&level.path).await.map_err(err)?;
+    while let Some(e) = dir.next_entry().await.map_err(err)? {
+        if tree.len() >= 2000 {
+            return Err("Use directories with at most 2,000 entries.".into());
+        }
+        let name = e.file_name().to_string_lossy().into_owned();
+        let path = e.path();
+        let f = tree.entry(name.to_lowercase()).or_default();
+        protect_name(f, &name);
+        let m = std::fs::symlink_metadata(&path).map_err(err)?;
+        if f.dir
+            || f.local.is_some()
+            || !safe_child(&name)
+            || !desk::valid(&path)
+            || std::os::windows::fs::MetadataExt::file_attributes(&m) & (1024 | 2 | 4) != 0
+            || !path.canonicalize().map_err(err)?.starts_with(canonical)
+        {
+            f.blocked = true;
+            continue;
+        }
+        if m.is_dir() {
+            f.dir = true;
+        } else if m.is_file() && included(p, &name, m.len()) {
+            f.local = Some(hash_local(&path).await?)
+        } else {
+            f.blocked = true
+        }
+    }
+    Ok(())
+}
+async fn scan_cloud(
+    s: &App,
+    uid: &str,
+    level: &Level,
+    p: &Pair,
+    tree: &mut BTreeMap<String, Item>,
+) -> R<()> {
+    let Some(parent) = &level.remote else {
+        return Ok(());
+    };
+    let mut cursor = String::new();
+    for page in 0..20 {
+        let result = drive::list(
+            s,
+            uid,
+            &format!("trashed = false and '{}' in parents", security::id(parent)?),
+            "name",
+            &cursor,
+        )
+        .await?;
+        if result["incompleteSearch"] == true {
+            return Err("Incomplete Drive results. No changes made.".into());
+        }
+        for v in result["files"]
+            .as_array()
+            .ok_or("Drive listing unavailable.")?
+        {
+            let name = v["name"].as_str().ok_or("Missing file name.")?;
+            let f = tree.entry(name.to_lowercase()).or_default();
+            protect_name(f, name);
+            let dir = v["mimeType"] == drive::FOLDER;
+            if f.cloud.is_some()
+                || v["trashed"] == true
+                || !safe_child(name)
+                || (!dir
+                    && (!v["md5Checksum"].is_string()
+                        || (p.mode != "backup" && !included(p, name, download::size(v)))))
+                || (dir && f.local.is_some())
+                || (!dir && f.dir)
+            {
+                f.blocked = true
+            }
+            f.cloud = Some(v.clone());
+        }
+        let Some(t) = result["nextPageToken"].as_str() else {
+            break;
+        };
+        if page == 19 {
+            return Err("Drive directory is too large. Choose a smaller folder.".into());
+        }
+        cursor = t.to_owned()
+    }
+    Ok(())
+}
+fn choices(
+    action: &str,
+    p: &Pair,
+    l: Option<&str>,
+    r: Option<&str>,
+    size: u64,
+) -> Vec<&'static str> {
+    let mut out = vec![];
+    if matches!(
+        action,
+        "Conflict" | "Drive changed" | "Local changed" | "Possible deletion"
+    ) {
+        if l.is_some() && p.mode != "download" && (size > 0 || r.is_none()) {
+            out.push("local")
+        }
+        if r.is_some() && p.mode != "upload" {
+            out.push("drive");
+            if l.is_some() {
+                out.push("both")
+            }
+        }
+    }
+    out
+}
 async fn compare(s: &App, uid: &str, p: &Pair, scheduled: bool) -> R<(Val, Vec<Job>, String, Val)> {
+    plan(s, uid, p, scheduled, &BTreeMap::new()).await
+}
+async fn plan(
+    s: &App,
+    uid: &str,
+    p: &Pair,
+    scheduled: bool,
+    picks: &BTreeMap<String, String>,
+) -> R<(Val, Vec<Job>, String, Val)> {
     s.validate(uid)?;
     check_dir(s, &p.source, scheduled)?;
-    if p.include.len() > 256 || p.exclude.len() > 256 {
-        return Err("Use a shorter extension filter.".into());
+    if [
+        p.include.len(),
+        p.exclude.len(),
+        p.omit.len(),
+        p.contains.len(),
+    ]
+    .into_iter()
+    .any(|x| x > 256)
+    {
+        return Err("Shorten the folder or filename filters.".into());
     }
     security::id(&p.parent)?;
-    if !matches!(p.mode.as_str(), "upload" | "download" | "both") {
-        return Err("Invalid direction.".into());
+    if !matches!(&*p.mode, "upload" | "download" | "both" | "backup") {
+        return Err("Invalid sync direction.".into());
     }
-    let mut files = BTreeMap::<String, Entry>::new();
-    let mut dir = tokio::fs::read_dir(&p.source).await.map_err(err)?;
+    if p.mode == "backup" && !picks.is_empty() {
+        return Err("Select conflicts in a standard sync pair.".into());
+    }
     let key = format!(
         "baseline:{uid}:{}",
         sha(&serde_json::to_vec(&(&p.source, &p.parent)).map_err(err)?)
@@ -99,149 +444,184 @@ async fn compare(s: &App, uid: &str, p: &Pair, scheduled: bool) -> R<(Val, Vec<J
     if !base.is_object() {
         base = json!({})
     }
-    let mut scanned = 0;
-    while let Some(entry) = dir.next_entry().await.map_err(err)? {
-        scanned += 1;
-        if scanned > 2000 {
-            return Err("Select a folder with at most 2,000 direct children.".into());
-        }
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        let item = files.entry(name.to_lowercase()).or_default();
-        if item.local.is_some()
-            || !desk::valid(&path)
-            || !path.is_file()
-            || !std::fs::symlink_metadata(&path).is_ok_and(|m| {
-                std::os::windows::fs::MetadataExt::file_attributes(&m) & (1024 | 2 | 4) == 0
-            })
-            || !automation::eligible(&path)
-        {
-            item.duplicate = true;
-            continue;
-        }
-        if !included(p, &name, path.metadata().map_err(err)?.len()) {
-            item.duplicate = true;
-            continue;
-        }
-        let stamp = queue::stamp(&path)?;
-
-        let mut f = tokio::fs::File::open(&path).await.map_err(err)?;
-        let mut digest = Md5::new();
-        let mut buf = vec![0; 262144];
-        loop {
-            let read = f.read(&mut buf).await.map_err(err)?;
-            if read == 0 {
-                break;
-            }
-            digest.update(&buf[..read]);
-        }
-        if stamp != queue::stamp(&path)? {
-            return Err(
-                "A file changed during comparison. Wait until writing has finished.".into(),
-            );
-        }
-        item.local = Some((
-            name,
-            digest
-                .finalize()
-                .iter()
-                .map(|v| format!("{v:02x}"))
-                .collect(),
-            stamp,
-        ))
-    }
-    let mut cursor = String::new();
-    for page in 0..20 {
-        let data = drive::list(
-            s,
-            uid,
-            &format!("trashed = false and '{}' in parents", p.parent),
-            "name",
-            &cursor,
-        )
-        .await?;
-        if data["incompleteSearch"] == true {
-            return Err("Drive returned incomplete results. No changes made.".into());
-        }
-        for f in data["files"]
-            .as_array()
-            .ok_or("Drive listing unavailable.")?
-        {
-            let name = f["name"].as_str().ok_or("Missing Drive name.")?;
-            let item = files.entry(name.to_lowercase()).or_default();
-            if item.cloud.is_some()
-                || security::local(name) != name
-                || !automation::eligible(Path::new(name))
-                || !included(p, name, download::size(f))
-                || !f["md5Checksum"].is_string()
-                || f["trashed"] == true
-            {
-                item.duplicate = true
-            }
-            item.cloud = Some(f.clone());
-        }
-        let Some(next) = data["nextPageToken"].as_str() else {
-            break;
-        };
-        if page == 19 {
-            return Err("Choose a smaller Drive folder.".into());
-        }
-        cursor = next.to_string();
-    }
-    let mut rows = Vec::new();
-    let mut jobs = Vec::new();
+    let canonical = p.source.canonicalize().map_err(err)?;
+    let mut levels = vec![Level {
+        path: p.source.clone(),
+        prefix: String::new(),
+        local: true,
+        remote: Some(p.parent.clone()),
+        depends: String::new(),
+        depth: 0,
+    }];
+    let mut visited = HashSet::new();
+    let mut rows = vec![];
+    let mut jobs = vec![];
     let mut manifest = vec![];
-    for (k, entry) in &files {
-        let f = entry.cloud.as_ref();
-        let name = entry
-            .local
-            .as_ref()
-            .map(|e| e.0.as_str())
-            .or_else(|| f?.get("name")?.as_str())
-            .ok_or("Missing name.")?;
-        let l = entry.local.as_ref().map(|e| e.1.as_str());
-        let r = f.and_then(|f| f["md5Checksum"].as_str());
-        let mut op = decision(l, r, base[k].as_str(), &p.mode);
-        let path = p.source.join(name);
-        if entry.duplicate || l.is_some() && f.is_some_and(|f| f["name"] != name) {
-            op = "Unsupported or ambiguous"
+    let mut count = 0;
+    let mut folders = 0;
+    let mut used = 0;
+    let mut folder_rows = vec![];
+    let other_roots: HashSet<_> = saved(s, uid)?
+        .into_iter()
+        .filter(|a| a.enabled && a.pair.parent != p.parent)
+        .map(|a| a.pair.parent)
+        .collect();
+    while let Some(level) = levels.pop() {
+        s.validate(uid)?;
+        folders += 1;
+        if folders > 200 || level.depth > 24 {
+            return Err("Use a tree of at most 200 folders and 24 levels.".into());
         }
-        if op == "Matched" {
-            base[k] = json!(l)
+        if let Some(id) = &level.remote {
+            if other_roots.contains(id) {
+                return Err("A nested Drive folder already belongs to another schedule.".into());
+            }
+            if !visited.insert(id.clone()) {
+                return Err("Drive folder cycle. Choose a different folder.".into());
+            }
         }
-        if op == "Upload" || op == "Download" {
-            let down = op == "Download";
-            let mut job = Job::new(uid, if down { "download" } else { "upload" }, name);
-            job.path = path;
-            if down {
-                let cloud = f.unwrap();
-                job.remote = security::id(cloud["id"].as_str().unwrap_or(""))?.into();
-                job.size = download::size(cloud);
-                job.checksum = r.unwrap().into();
+        let mut tree = BTreeMap::new();
+        scan_local(&level, p, &mut tree, &canonical).await?;
+        scan_cloud(s, uid, &level, p, &mut tree).await?;
+        count += tree.len();
+        if count > 10000 {
+            return Err("Choose a tree with at most 10,000 entries.".into());
+        }
+        for item in tree.values() {
+            let n = &item.name;
+            let path = level.path.join(n);
+            let relative = format!("{}{n}", level.prefix);
+            let k = relative.to_lowercase();
+            let f = item.cloud.as_ref();
+            let id = f.and_then(|x| x["id"].as_str());
+            let l = item.local.as_ref().map(|x| x.0.as_str());
+            let r = f.and_then(|x| x["md5Checksum"].as_str());
+            let dir = item.dir || f.is_some_and(|x| x["mimeType"] == drive::FOLDER);
+            let mut op = if item.blocked {
+                "Skipped"
+            } else if dir {
+                if permits_folder(p, n)
+                    && (item.dir || matches!(p.mode.as_str(), "both" | "download"))
+                    && (id.is_some() || p.mode != "download")
+                {
+                    "Folder"
+                } else {
+                    "Skipped"
+                }
             } else {
-                job.modified = entry.local.as_ref().unwrap().2;
-                job.size = job.path.metadata().map_err(err)?.len();
-                job.original = job.size;
-                job.parent = p.parent.clone();
-                job.access.role = "private".into();
+                decision(l, r, base[&k].as_str(), &p.mode)
+            };
+            let mut dest = n.clone();
+            if p.mode == "backup" && !dir && !item.blocked {
+                if let Some(value) = l {
+                    dest = version_name(n, "backup", &value[..12]);
+                    op = backup_status(&tree, &dest, value);
+                } else {
+                    op = "Skipped"
+                }
             }
-            if scheduled {
-                base[k] = json!(l.or(r))
+            let options = choices(
+                op,
+                p,
+                l,
+                r,
+                item.local.as_ref().map(|v| v.2).unwrap_or_default(),
+            );
+            manifest.push(json!([
+                relative,
+                l,
+                r,
+                id,
+                op,
+                item.local.as_ref().map(|x| x.1),
+                dest
+            ]));
+            let choice = picks.get(&relative).map(String::as_str);
+            if let Some(c) = choice {
+                if !options.contains(&c) {
+                    return Err("Conflict choices are stale. Compare again.".into());
+                }
+                used += 1;
             }
-            jobs.push(job)
+            if p.mode != "backup" && op == "Matched" {
+                base[&k] = json!(l)
+            }
+            if op == "Folder" {
+                let mut dep = String::new();
+                if id.is_none() {
+                    let mut j = Job::new(uid, "folder", n);
+                    j.parent = level.remote.clone().unwrap_or_default();
+                    j.depends = level.depends.clone();
+                    j.path = path.clone();
+                    j.sync_guard = Some(Guard {
+                        root: p.source.clone(),
+                        canonical: canonical.clone(),
+                        ..Default::default()
+                    });
+                    dep = j.id.clone();
+                    folder_rows.push((rows.len(), dep.clone()));
+                    jobs.push(j);
+                }
+                levels.push(Level {
+                    path,
+                    prefix: format!("{relative}/"),
+                    local: item.dir,
+                    remote: id.map(str::to_string),
+                    depends: dep,
+                    depth: level.depth + 1,
+                });
+            } else if matches!(op, "Upload" | "Download" | "Backup") || choice.is_some() {
+                let down = op == "Download" || matches!(choice, Some("drive" | "both"));
+                let mut j = Job::new(uid, if down { "download" } else { "upload" }, &dest);
+                j.path = path;
+                j.sync_guard = Some(Guard {
+                    root: p.source.clone(),
+                    canonical: canonical.clone(),
+                    local: l.map(str::to_string),
+                    remote: r.map(str::to_string),
+                    both: choice == Some("both"),
+                });
+                if down {
+                    j.parent = level.remote.clone().ok_or("Missing Drive folder.")?;
+                    j.remote = security::id(id.ok_or("Missing Drive ID.")?)?.into();
+                    j.size = download::size(f.ok_or("Missing file.")?);
+                    j.checksum = r.ok_or("Missing checksum.")?.into();
+                } else {
+                    let src = item.local.as_ref().ok_or("Missing source.")?;
+                    j.modified = src.1;
+                    j.size = src.2;
+                    j.original = src.2;
+                    j.parent = level.remote.clone().unwrap_or_default();
+                    j.depends = level.depends.clone();
+                    j.access.role = "private".into();
+                    if choice == Some("local") && r.is_some() {
+                        j.replacement = security::id(id.ok_or("Missing file.")?)?.into();
+                    }
+                }
+                if p.mode != "backup" && (scheduled || choice.is_some()) {
+                    base[&k] = json!(if down { r } else { l })
+                }
+                jobs.push(j)
+            }
+            rows.push(json!({"name":relative,"action":op,"choices":options,"target":if op=="Backup"{Some(dest)}else{None},"missingFolder":op=="Folder"&&id.is_none(),"newFolder":false}));
         }
-        rows.push(json!({"name":name,"action":op}));
-        manifest.push(json!([
-            name,
-            l,
-            r,
-            op,
-            f.map(|v| &v["id"]),
-            entry.local.as_ref().map(|x| x.2)
-        ]));
+    }
+    // Do not create a folder just for exclusions or unresolved deletions.
+    let mut required = HashSet::new();
+    for j in jobs.iter().rev() {
+        if (j.kind != "folder" || required.contains(&j.id)) && !j.depends.is_empty() {
+            required.insert(j.depends.clone());
+        }
+    }
+    jobs.retain(|j| j.kind != "folder" || required.contains(&j.id));
+    for (index, id) in folder_rows {
+        rows[index]["newFolder"] = json!(required.contains(&id));
+    }
+    if used != picks.len() {
+        return Err("A conflict disappeared. Compare again.".into());
     }
     s.validate(uid)?;
-    let digest = sha(&serde_json::to_vec(&(uid, p, manifest)).map_err(err)?);
+    let digest = sha(&serde_json::to_vec(&(uid, p, canonical, manifest)).map_err(err)?);
     Ok((
         json!({"rows":rows,"digest":digest,"count":jobs.len()}),
         jobs,
@@ -249,6 +629,7 @@ async fn compare(s: &App, uid: &str, p: &Pair, scheduled: bool) -> R<(Val, Vec<J
         base,
     ))
 }
+
 #[tauri::command]
 pub async fn reconcile(
     app: AppHandle,
@@ -256,6 +637,7 @@ pub async fn reconcile(
     uid: String,
     pair: Pair,
     preview: Option<String>,
+    resolutions: Option<BTreeMap<String, String>>,
 ) -> R<Val> {
     let label = if preview.is_some() {
         "Review and queue"
@@ -263,7 +645,11 @@ pub async fn reconcile(
         "Compare folders"
     };
     tasks::run(&app, &s, "Sync", label, 0, async {
-        let (result, jobs, key, baseline) = compare(&s, &uid, &pair, false).await?;
+        let picks = resolutions.unwrap_or_default();
+        if preview.is_none() && !picks.is_empty() {
+            return Err("Compare before resolving conflicts.".into());
+        }
+        let (result, jobs, key, baseline) = plan(&s, &uid, &pair, false, &picks).await?;
         let Some(digest) = preview else {
             return Ok(result);
         };
@@ -284,8 +670,22 @@ pub async fn reconcile(
         {
             return Err("Wait for transfers in this folder to finish.".into());
         }
-        if automation::overlaps(&s, &uid, &pair.source)? {
-            return Err("Remove overlapping upload rules before applying a sync.".into());
+        let canonical = pair.source.canonicalize().map_err(err)?;
+        for user in s.db.profiles()? {
+            let owner = user["id"].as_str().ok_or("Account unavailable.")?;
+            if automation::overlaps(&s, owner, &pair.source)? {
+                return Err("Remove overlapping upload rules before applying a sync.".into())
+            }
+            for plan in saved(&s, owner)? {
+                if collision(&plan.canonical, &canonical)
+                    && (owner != uid || canonical != plan.canonical
+                        || pair.parent != plan.pair.parent || pair.mode != plan.pair.mode)
+                {
+                    return Err(
+                        "A schedule uses this local folder. Review the saved pair or choose a separate folder.".into()
+                    )
+                }
+            }
         }
         apply(&s, &app, jobs, key, baseline)?;
         Ok(result)
@@ -339,7 +739,13 @@ fn planning_blocked(report: &Val, initial: bool) -> Option<&'static str> {
         .filter(|r| {
             matches!(
                 r["action"].as_str(),
-                Some("Conflict" | "Local changed" | "Drive changed" | "Possible deletion")
+                Some(
+                    "Name collision"
+                        | "Conflict"
+                        | "Local changed"
+                        | "Drive changed"
+                        | "Possible deletion"
+                )
             )
         })
         .count();
@@ -460,6 +866,9 @@ pub async fn sync_pairs(
             v.next = 0;
         }
         "resume" | "now" => {
+            if action == "now" && !v.enabled {
+                return Err("This schedule was paused.".into());
+            }
             check_schedule(&s, &uid, v)?;
             v.enabled = true;
             v.next = now();
@@ -599,6 +1008,9 @@ mod tests {
             include: "jpg,pdf".into(),
             exclude: "PDF".into(),
             maximum: 1,
+            recursive: true,
+            omit: "ignore".into(),
+            contains: String::new(),
         };
         assert!(included(&p, "Image.JPG", 1048576));
         assert!(!included(&p, "Image.jpg", 1048577));
@@ -632,5 +1044,127 @@ mod tests {
         assert_eq!(decision(None, Some("a"), None, "upload"), "Skipped");
         assert_eq!(decision(Some("a"), None, None, "both"), "Upload");
         assert_eq!(decision(Some("a"), Some("a"), None, "both"), "Matched");
+    }
+
+    fn sample() -> Pair {
+        serde_json::from_value(json!({"source":"test", "parent":"root","mode":"both"})).unwrap()
+    }
+    #[test]
+    fn legacy_pairs_stay_shallow_and_choices_respect_direction() {
+        let mut pair = sample();
+        assert!(!permits_folder(&pair, "photos"));
+        pair.recursive = true;
+        pair.omit = "drafts, cache".into();
+        assert!(permits_folder(&pair, "photos"));
+        for bad in [
+            "Cache",
+            "..",
+            "a/b",
+            "NUL.txt",
+            ".rivlea-versions",
+            "Desktop.ini",
+        ] {
+            assert!(!permits_folder(&pair, bad));
+        }
+        assert_eq!(
+            choices("Conflict", &pair, Some("A"), Some("B"), 1),
+            vec!["local", "drive", "both"]
+        );
+        assert_eq!(
+            choices("Possible deletion", &pair, None, Some("B"), 0),
+            vec!["drive"]
+        );
+        pair.mode = "upload".into();
+        assert!(choices("Possible deletion", &pair, None, Some("B"), 0).is_empty());
+        assert_eq!(
+            choices("Local changed", &pair, Some("A"), Some("B"), 1),
+            vec!["local"]
+        );
+        assert!(choices("Conflict", &pair, Some(""), Some("B"), 0).is_empty());
+    }
+    #[test]
+    fn backup_names_are_stable_and_collisions_never_replace() {
+        let dest = version_name("notes.final.txt", "backup", "12ab");
+        assert_eq!(dest, "notes.final (backup 12ab).txt");
+        let mut tree = BTreeMap::new();
+        assert_eq!(backup_status(&tree, &dest, "12abcdef"), "Backup");
+        tree.insert(
+            dest.clone(),
+            Item {
+                cloud: Some(json!({"md5Checksum":"12abcdef"})),
+                ..Default::default()
+            },
+        );
+        assert_eq!(backup_status(&tree, &dest, "12abcdef"), "Backed up");
+        assert_eq!(backup_status(&tree, &dest, "12abother"), "Name collision");
+        tree.get_mut(&dest).unwrap().blocked = true;
+        assert_eq!(backup_status(&tree, &dest, "12abcdef"), "Name collision");
+    }
+    #[tokio::test]
+    async fn sync_fixture_preserves_both_bytes_and_rejects_stale_reviews() {
+        use std::fs;
+        let tmp = std::env::temp_dir();
+        let root = tmp.join(uuid());
+        fs::create_dir(&root).unwrap();
+        let canonical = root.canonicalize().unwrap();
+        assert!(checked_parent(&root, &canonical, &root.join("../outside/file"), true).is_err());
+        for both in [true, false] {
+            let mut j = Job::new("test", "download", "data.txt");
+            j.path = root
+                .join(if both { "both" } else { "restore" })
+                .join("nested")
+                .join(&j.name);
+            checked_parent(&root, &canonical, &j.path, true).unwrap();
+            fs::write(&j.path, b"before").unwrap();
+            let hash = hash_local(&j.path).await.unwrap().0;
+            let part = download::part(&j);
+            fs::write(&part, b"after").unwrap();
+            j.sync_guard = Some(Guard {
+                root: root.clone(),
+                canonical: canonical.clone(),
+                local: Some(hash),
+                both,
+                remote: None,
+            });
+            fs::write(&j.path, b"altered").unwrap();
+            assert!(finish_download(&j, &part).await.is_err());
+            assert_eq!(fs::read(&j.path).unwrap(), b"altered");
+            fs::write(&j.path, b"before").unwrap();
+            assert!(finish_download(&j, &part).await.unwrap());
+            assert_eq!(fs::read(&j.path).unwrap(), b"after");
+            let dir = j.path.parent().unwrap();
+            let previous = if both {
+                dir.join(version_name(&j.name, "local", &j.id[..8]))
+            } else {
+                dir.join(".rivlea-versions")
+                    .join(version_name(&j.name, "previous", &j.id[..8]))
+            };
+            assert_eq!(fs::read(previous).unwrap(), b"before");
+            let mut pair = sample();
+            pair.contains = "DATA".into();
+            let level = Level {
+                path: dir.into(),
+                prefix: "".into(),
+                local: true,
+                remote: None,
+                depends: "".into(),
+                depth: 1,
+            };
+            let mut tree = BTreeMap::new();
+            fs::write(dir.join("other.txt"), b"ignore").unwrap();
+            scan_local(&level, &pair, &mut tree, &canonical)
+                .await
+                .unwrap();
+            assert!(tree["data.txt"].local.is_some());
+            assert!(tree["other.txt"].blocked);
+            if !both {
+                assert!(tree[".rivlea-versions"].blocked);
+            }
+        }
+        assert_eq!(
+            canonical.parent(),
+            Some(tmp.canonicalize().unwrap().as_path())
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 }

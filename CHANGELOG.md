@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 • Desktop preview
+
+- Added opt-in recursion, filename and subfolder filters, reviewed conflict resolution and versioned backup for Google Drive. Fixed comparisons failing on excluded items and subfolders.
+- Added an app-launch trigger, recent modification and relative path restrictions and delayed queue starts on both automation routes. Kept earlier recipes compatible.
+- Added provider search, quota checks, multi-selection and optional content checks for Cloud Bridge copies.
+- Added local restore from an encrypted Vault backup using the original passphrase or recovery code. Restore generates a fresh key wrapper and recovery code.
+- Added Activity grouping, progress and selected cancellation, along with account-specific recent commands in Spotlight.
+- Kept existing Windows identifiers, OAuth setup and schema version 2. See [validation](docs/VALIDATION.md) for test coverage and limits.
+
 ## 0.5.1 • Rivlea
 
 - Renamed Relay to Rivlea in the workspace, system tray, menus and new Windows packages. Preserved the application identifier, profile, credential names and saved preferences.

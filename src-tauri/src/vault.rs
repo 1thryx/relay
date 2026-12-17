@@ -579,6 +579,252 @@ async fn operation(
     }
     Ok(Val::Null)
 }
+
+// Only allow the bounded Argon2id parameters produced by seal(). The KDF
+// must be checked before the KDBX reader allocates memory for an external file.
+fn bounded_header(data: &[u8]) -> Option<()> {
+    fn block<'a>(s: &mut &'a [u8]) -> Option<&'a [u8]> {
+        let len = u32::from_le_bytes(s.get(..4)?.try_into().ok()?) as usize;
+        let v = s.get(4..4 + len)?;
+        *s = s.get(4 + len..)?;
+        Some(v)
+    }
+    if data.len() > 65536
+        || data.get(..8)? != b"\x03\xd9\xa2\x9a\x67\xfb\x4b\xb5"
+        || data.get(10..12)? != [4, 0]
+    {
+        return None;
+    }
+    let mut header = data.get(12..)?;
+    let mut seen = HashSet::new();
+    loop {
+        let (&tag, rest) = header.split_first()?;
+        if !seen.insert(tag) {
+            return None;
+        }
+        header = rest;
+        let payload = block(&mut header)?;
+        match tag {
+            0 => break,
+            2 if payload.len() == 16 => (),
+            3 if payload.len() == 4 => (),
+            4 if payload.len() == 32 => (),
+            7 if [12, 16].contains(&payload.len()) => (),
+            11 => {
+                let mut vd = payload.get(2..)?;
+                let mut params = HashSet::new();
+                while vd.first() != Some(&0) {
+                    let (&kind, rest) = vd.split_first()?;
+                    vd = rest;
+                    let name = block(&mut vd)?;
+                    let value = block(&mut vd)?;
+                    if !params.insert(name) {
+                        return None;
+                    }
+                    match (name,kind){
+                        (b"$UUID",0x42) if value==b"\x9e\x29\x8b\x19\x56\xdb\x47\x73\xb2\x3d\xfc\x3e\xc6\xf0\xa1\xe6"=>(),
+                        (b"S",0x42) if value.len()==32=>(),
+                        (b"M",5) if value==67108864u64.to_le_bytes()=>(),
+                        (b"I",5) if value==3u64.to_le_bytes()=>(),
+                        (b"P",4) if value==2u32.to_le_bytes()=>(),
+                        (b"V",4) if value==19u32.to_le_bytes()=>(),
+                        _=>return None,
+                    }
+                }
+                if params.len() != 6 || vd.len() != 1 {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    (seen.len() == 6 && header.len() > 96).then_some(())
+}
+fn backup_keys(blob: &[u8], password: &str) -> R<Keys> {
+    bounded_header(blob).ok_or("Use an original, unmodified Rivlea vault backup.")?;
+    if password.len() > 512 || password.is_empty() {
+        return Err(BAD.into());
+    }
+    let db = Database::parse(blob, DatabaseKey::new().with_password(password)).map_err(|_| BAD)?;
+    let root = db.root();
+    let entry = root.entries().next().ok_or(BAD)?;
+    // Never use metadata from the external database to choose a path or remote.
+    if entry.get("Vault").is_none() {
+        return Err(BAD.into());
+    }
+    let extract = |value: Option<&str>| -> R<Secret> {
+        let value = value.ok_or(BAD)?;
+        if !(48..=128).contains(&value.len())
+            || !value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+        {
+            return Err(BAD.into());
+        }
+        Ok(Zeroizing::new(value.into()))
+    };
+    Ok(Keys {
+        password: extract(entry.get_password())?,
+        salt: extract(entry.get("password2"))?,
+    })
+}
+fn inspect_backup(dir: &Path, recovery: bool, password: &str) -> R<(Keys, usize)> {
+    let file = dir.join(if recovery {
+        "Recovery.kdbx"
+    } else {
+        "Keys.kdbx"
+    });
+    if !dir.is_absolute()
+        || !dir.is_dir()
+        || !automation::regular(dir)
+        || !file.is_file()
+        || !automation::regular(&file)
+        || file.metadata().map_err(err)?.len() > 65536
+    {
+        return Err(
+            "Select the backup folder containing the original encrypted key file and objects."
+                .into(),
+        );
+    }
+    let keys = backup_keys(&fs::read(file).map_err(err)?, password)?;
+    let mut count = 0;
+    let objects = dir.join("objects");
+    if !objects.is_dir() || !automation::regular(&objects) {
+        return Err("Missing encrypted objects folder.".into());
+    }
+    for item in walkdir::WalkDir::new(objects)
+        .follow_root_links(false)
+        .min_depth(1)
+    {
+        let e = item.map_err(err)?;
+        if !automation::regular(e.path())
+            || e.depth() > 128
+            || !e
+                .file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric())
+        {
+            return Err("The backup contains an unexpected name, link or folder.".into());
+        }
+        if e.file_type().is_file() {
+            count += 1;
+        }
+        if count > 10000 {
+            return Err("Restore supports up to 10,000 encrypted files.".into());
+        }
+    }
+    if count == 0 {
+        return Err("No encrypted files to restore.".into());
+    }
+    Ok((keys, count))
+}
+
+async fn restore_objects(root: &Path, m: &Meta, k: &Keys, backup: &Path, count: usize) -> R<()> {
+    let src = backup.join("objects");
+    let from = src.to_str().ok_or(BAD)?;
+    let dest = source(root, m)?;
+    crypt(
+        root,
+        m,
+        k,
+        &[
+            "copy",
+            "--immutable",
+            "--create-empty-src-dirs",
+            from,
+            &dest,
+        ],
+        true,
+    )
+    .await?;
+    crypt(root, m, k, &["check", "--download", from, &dest], true).await?;
+    // Force a complete authenticated read of each restored object. Plaintext
+    // never leaves rclone. A skipped or undecipherable name fails the count.
+    let data = Zeroizing::new(
+        crypt(
+            root,
+            m,
+            k,
+            &["hashsum", "SHA-256", "--download", "relaylocked:"],
+            false,
+        )
+        .await?,
+    );
+    let report = std::str::from_utf8(&data).map_err(|_| BAD)?;
+    if report.lines().count() != count
+        || !report.lines().all(|l| {
+            l.as_bytes()
+                .get(..64)
+                .is_some_and(|v| v.iter().all(u8::is_ascii_hexdigit))
+        })
+    {
+        return Err("Could not read all the restored objects. Check the original backup.".into());
+    }
+    Ok(())
+}
+async fn restore(s: &App, input: Input, password: Secret, next: Secret, rev: u64) -> R<Val> {
+    strong(&next)?;
+    let name = security::name(&input.name)?.to_owned();
+    if name.chars().count() > 48 || !s.allowed.lock().unwrap().contains(&input.folder) {
+        return Err("Choose a backup folder and a short name.".into());
+    }
+    let source_dir = input.folder.canonicalize().map_err(err)?;
+    let profile = s.dir.canonicalize().map_err(err)?;
+    if source_dir.starts_with(&profile) || profile.starts_with(&source_dir) {
+        return Err("Choose a separate private copy of the backup outside this profile.".into());
+    }
+    let m = Meta {
+        id: uuid(),
+        name,
+        remote: String::new(),
+        path: String::new(),
+        minutes: 5,
+    };
+    let item = m.clone();
+    let backup = input.folder.clone();
+    let (keys, count, blob, rec, code) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
+        let (keys, count) = inspect_backup(&backup, input.recovery, &password)?;
+        let code = random();
+        let blob = seal(&item, &keys, &next)?;
+        let rec = seal(&item, &keys, &code)?;
+        Ok((keys, count, blob, rec, code))
+    })
+    .await
+    .map_err(|_| BAD)??;
+    if rev != s.vault.revision() || !unlocked() {
+        return Err(LOCKED.into());
+    }
+    let vaults = s.dir.join("vaults");
+    fs::create_dir_all(&vaults).map_err(err)?;
+    if !automation::regular(&vaults) || !vaults.canonicalize().map_err(err)?.starts_with(&profile) {
+        return Err("Invalid vault storage path.".into());
+    }
+    let out = vaults.join(&m.id);
+    fs::create_dir(&out).map_err(err)?;
+    let result = async {
+        fs::create_dir(out.join("objects")).map_err(err)?;
+        restore_objects(&s.dir, &m, &keys, &input.folder, count).await?;
+        if rev != s.vault.revision() || !unlocked() {
+            return Err(LOCKED.into());
+        }
+        save_keys(&s.db, &m, &blob, Some(&rec))
+    }
+    .await;
+    if let Err(e) = result {
+        if automation::regular(&out)
+            && out
+                .canonicalize()
+                .is_ok_and(|p| p == profile.join("vaults").join(&m.id))
+        {
+            let _ = fs::remove_dir_all(out);
+        }
+        return Err(e);
+    }
+    let id = m.id.clone();
+    s.vault.open(rev, m, keys)?;
+    Ok(json!({"id":id,"recovery":code.as_str(),"count":count}))
+}
 #[tauri::command]
 pub async fn vault_action(
     app: AppHandle,
@@ -610,6 +856,17 @@ pub async fn vault_action(
         .try_lock()
         .map_err(|_| "Wait for the current vault operation to finish.")?;
     let rev = lockbox.revision();
+    if action == "restore" {
+        return tasks::run(
+            &app,
+            &s,
+            "Vault",
+            "Restore encrypted backup",
+            0,
+            restore(&s, input, password, next, rev),
+        )
+        .await;
+    }
     if action == "create" {
         strong(&password)?;
         let name = security::name(&input.name)?.to_owned();
@@ -887,7 +1144,38 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(fs::read(output).unwrap(), fs::read(plain).unwrap());
+        assert_eq!(fs::read(output).unwrap(), fs::read(&plain).unwrap());
+        let pass = "restore original backup fixture";
+        let blob = seal(&m, &keys, pass).unwrap();
+        assert!(bounded_header(&blob).is_some());
+        assert!(backup_keys(&blob, "wrong test passphrase").is_err());
+        let mut other = blob.clone();
+        let field = other
+            .windows(8)
+            .position(|p| p == 67108864u64.to_le_bytes())
+            .unwrap();
+        other[field + 7] = 255;
+        assert!(bounded_header(&other).is_none());
+        let backup = Path::new(&dest).parent().unwrap();
+        fs::write(backup.join("Recovery.kdbx"), blob).unwrap();
+        let (recovered, count) = inspect_backup(backup, true, pass).unwrap();
+        assert_eq!(count, 1);
+        let mut fresh = fixture();
+        fresh.id = uuid();
+        fs::create_dir_all(source(&root, &fresh).unwrap()).unwrap();
+        restore_objects(&root, &fresh, &recovered, backup, count)
+            .await
+            .unwrap();
+        let restored = crypt(
+            &root,
+            &fresh,
+            &recovered,
+            &["cat", "relaylocked:note.txt"],
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(restored, fs::read(&plain).unwrap());
         data[115] ^= 1;
         fs::write(&enc, data).unwrap();
         assert!(crypt(
@@ -903,6 +1191,11 @@ mod tests {
         )
         .await
         .is_err());
+        fresh.id = uuid();
+        fs::create_dir_all(source(&root, &fresh).unwrap()).unwrap();
+        assert!(restore_objects(&root, &fresh, &recovered, backup, count)
+            .await
+            .is_err());
         drop(blobs);
         assert_eq!(safe_root, root.canonicalize().unwrap());
         fs::remove_dir_all(safe_root).unwrap();

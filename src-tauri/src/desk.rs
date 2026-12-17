@@ -289,6 +289,147 @@ async fn rclone(s: &App, args: &[&str]) -> R<Vec<u8>> {
     }
     Ok(out)
 }
+
+async fn configured(s: &App) -> R<Vec<Val>> {
+    let list = rclone(s, &["listremotes", "--long"]).await?;
+    Ok(String::from_utf8_lossy(&list)
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .filter_map(|(n, k)| {
+            remote_path(n, "").ok()?;
+            providers::remote(n, k.trim())
+        })
+        .collect())
+}
+fn search_rows(rows: &Val, name: &str, q: &str, hits: &mut Vec<Val>) -> R<bool> {
+    for item in rows.as_array().ok_or("Invalid folder listing.")? {
+        let Some(path) = item["Path"].as_str() else {
+            continue;
+        };
+        if !path.to_lowercase().contains(q)
+            || remote_path(name, path).is_err()
+            || path.starts_with('/')
+            || path.ends_with('/')
+            || item["IsDir"] != false
+        {
+            continue;
+        }
+        if hits.len() >= 500 {
+            return Ok(true);
+        }
+        hits.push(json!({"remote":name,"path":path,"size":item["Size"].as_i64().unwrap_or(-1)}));
+    }
+    Ok(false)
+}
+async fn search_providers(s: &App, query: &str, remote: &str, providers: &[Val]) -> R<Val> {
+    let q = query.trim().to_lowercase();
+    if q.chars().count() < 2 || q.len() > 256 {
+        return Err("Enter at least two characters in the search box.".into());
+    }
+    let mut hits = vec![];
+    let mut failed = vec![];
+    let mut limited = false;
+    for name in providers
+        .iter()
+        .filter_map(|v| v["name"].as_str())
+        .filter(|n| remote.is_empty() || n == &remote)
+    {
+        let root = remote_path(name, "")?;
+        let task = async {
+            let data = rclone(
+                s,
+                &[
+                    "lsjson",
+                    "--no-mimetype",
+                    "--no-modtime",
+                    "--files-only",
+                    "--recursive",
+                    "--max-depth",
+                    "12",
+                    &root,
+                ],
+            )
+            .await?;
+            let rows: Val = serde_json::from_slice(&data).map_err(err)?;
+            search_rows(&rows, name, &q, &mut hits)
+        };
+        match tokio::time::timeout(std::time::Duration::from_secs(90), task).await {
+            Ok(Ok(true)) => {
+                limited = true;
+                break;
+            }
+            Ok(Ok(false)) => (),
+            _ => failed.push(name),
+        }
+    }
+    Ok(json!({"hits":hits,"failed":failed,"limited":limited}))
+}
+fn verify_listing(data: &[u8]) -> R<String> {
+    let text = std::str::from_utf8(data).map_err(err)?;
+    let first = text.split_whitespace().next().unwrap_or_default();
+    if text.lines().count() != 1
+        || first.len() != 64
+        || !first.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("Could not verify a unique file checksum.".into());
+    }
+    Ok(first.to_ascii_lowercase())
+}
+async fn remote_sha(s: &App, path: &str) -> R<String> {
+    verify_listing(&rclone(s, &["hashsum", "SHA-256", "--download", path]).await?)
+}
+fn batch_paths(
+    remote: &str,
+    parent: &str,
+    target: &str,
+    folder: &str,
+    names: Vec<String>,
+) -> R<Vec<(String, String)>> {
+    if remote.eq_ignore_ascii_case(target) || names.is_empty() || names.len() > 50 {
+        return Err("Select 1–50 items and a different destination provider.".into());
+    }
+    let mut seen = HashSet::new();
+    names
+        .into_iter()
+        .map(|n| {
+            if n.is_empty() || n.contains('/') || !seen.insert(n.to_lowercase()) {
+                return Err("Select unique names in a single folder.".into());
+            }
+            Ok((
+                remote_path(remote, &format!("{parent}/{n}"))?,
+                remote_path(target, &format!("{folder}/{n}"))?,
+            ))
+        })
+        .collect()
+}
+async fn cloud_batch(s: &App, items: Vec<(String, String)>, verify: bool) -> R<Val> {
+    for (i, (from, dest)) in items.iter().enumerate() {
+        let stat: Val =
+            serde_json::from_slice(&rclone(s, &["lsjson", "--stat", "--no-mimetype", from]).await?)
+                .map_err(err)?;
+        let dir = stat["IsDir"]
+            .as_bool()
+            .ok_or("Could not identify source item.")?;
+        let cmd = if dir { "copy" } else { "copyto" };
+        rclone(s,&[cmd,"--ignore-existing",from,dest]).await.map_err(|_|format!("Copy stopped at item {}. Check both locations and retry. Existing files are skipped.",i+1))?;
+        if verify {
+            let ok = if dir {
+                rclone(s, &["check", "--one-way", "--download", from, dest])
+                    .await
+                    .is_ok()
+            } else {
+                match remote_sha(s, from).await {
+                    Ok(hash) => remote_sha(s, dest).await.is_ok_and(|x| x == hash),
+                    Err(_) => false,
+                }
+            };
+            if !ok {
+                return Err(format!("Item {} could not be verified. Check for a different file with the same name or a connection problem. The source was kept.",i+1));
+            }
+        }
+    }
+    Ok(json!({"checked":verify,"count":items.len()}))
+}
 #[tauri::command]
 pub async fn cloud(
     app: AppHandle,
@@ -299,6 +440,8 @@ pub async fn cloud(
     target: String,
     folder: String,
     paths: Option<Vec<PathBuf>>,
+    names: Option<Vec<String>>,
+    verify: Option<bool>,
 ) -> R<Val> {
     if action == "configure" {
         let exe = s.dir.join("tools/rclone.exe");
@@ -317,6 +460,39 @@ pub async fn cloud(
             .spawn()
             .map_err(err)?;
         return Ok(Val::Null);
+    }
+    if matches!(action.as_str(), "batch" | "search" | "quota") {
+        let label = match action.as_str() {
+            "search" => "Search providers",
+            "quota" => "Check provider storage",
+            _ if verify == Some(true) => "Copy and verify batch",
+            _ => "Copy batch",
+        };
+        return tasks::run(&app, &s, "Cloud Bridge", label, 0, async {
+            let providers = configured(&s).await?;
+            let known = |n: &str| providers.iter().any(|x| x["name"] == n);
+            if !(known(&remote) || (remote.is_empty() && action == "search")) {
+                return Err("Choose a configured account.".into())
+            }
+            if action == "search" {
+                return search_providers(&s, &path, &remote, &providers).await
+            }
+            if action == "quota" {
+                let root = remote_path(&remote, "")?;
+                let raw = rclone(&s, &["about", "--json", &root]).await.map_err(|_|
+                    "Storage figures unavailable. Check this provider’s quota support and connection."
+                )?;
+                let data: Val = serde_json::from_slice(&raw).map_err(err)?;
+                return Ok(json!({
+                    "used":data["used"], "free":data["free"], "total":data["total"]
+                }))
+            }
+            if !known(&target) {
+                return Err("Choose a destination provider.".into())
+            }
+            let pairs = batch_paths(&remote, &path, &target, &folder, names.unwrap_or_default())?;
+            cloud_batch(&s, pairs, verify.unwrap_or(false)).await
+        }).await;
     }
     let label = match action.as_str() {
         "copy" => "Copy between providers",
@@ -340,16 +516,7 @@ pub(crate) async fn bridge(
     folder: String,
     paths: Option<Vec<PathBuf>>,
 ) -> R<Val> {
-    let list = rclone(&s, &["listremotes", "--long"]).await?;
-    let config = String::from_utf8_lossy(&list);
-    let remotes = config
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .filter_map(|(n, k)| {
-            remote_path(n, "").ok()?;
-            providers::remote(n, k.trim())
-        })
-        .collect::<Vec<_>>();
+    let remotes = configured(s).await?;
     if action == "remotes" {
         return Ok(json!(remotes));
     }
@@ -423,6 +590,25 @@ pub(crate) async fn bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn safe_search_and_batch_paths() {
+        let mut hits = vec![];
+        let data = json!([{"Path":"Studio/A.TXT","IsDir":false,"Size":12},{"Path":"../studio/a","IsDir":false},{"Path":"Studio","IsDir":true}]);
+        assert!(!search_rows(&data, "abc", "studio", &mut hits).unwrap());
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["size"], 12);
+        let batch = |names| batch_paths("studio", "a", "backup", "", names);
+        assert!(batch(vec!["x".into(), "X".into()]).is_err());
+        assert!(batch(vec!["../../local".into()]).is_err());
+        assert_eq!(
+            batch(vec!["one".into(), "two".into()]).unwrap()[0],
+            ("studio:a/one".into(), "backup:one".into())
+        );
+        assert!(verify_listing(b"bad hash").is_err());
+        let line = format!("{}  path\n", "a".repeat(64));
+        assert!(verify_listing(line.as_bytes()).is_ok());
+        assert!(verify_listing(line.repeat(2).as_bytes()).is_err());
+    }
     #[test]
     fn confines_remote_args() {
         assert!(remote_path("-x", "x").is_err());

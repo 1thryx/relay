@@ -4,6 +4,10 @@ export type Flow = {
   daily: string;
   interval: number;
   manual: boolean;
+  startup: boolean;
+  waitMinutes: number;
+  modifiedDays: number;
+  folderContains: string;
   branchExtensions: string;
   branchParent: string;
   branchLabel: string;
@@ -26,6 +30,7 @@ export function stages(d: Flow) {
   return [
     "watch",
     "filter",
+    ...(d.waitMinutes ? ["wait"] : []),
     ...(d.optimize ? ["optimize"] : []),
     ...(d.rename ? ["rename"] : []),
     "upload",
@@ -41,7 +46,10 @@ export function graph(d: Flow) {
     nodes,
     edges: nodes
       .slice(1)
-      .map((n, i) => [n === "alternate" ? "filter" : nodes[i], n]),
+      .map((n, i) => [
+        n === "alternate" ? (d.waitMinutes ? "wait" : "filter") : nodes[i],
+        n,
+      ]),
   };
 }
 export function recipe(d: Flow) {
@@ -64,6 +72,10 @@ export function recipe(d: Flow) {
       version: 1,
       interval: d.interval || 0,
       manual: !!d.manual,
+      startup: !!d.startup,
+      waitMinutes: d.waitMinutes ?? 0,
+      modifiedDays: d.modifiedDays ?? 0,
+      folderContains: d.folderContains ?? "",
       title,
       daily,
       minimum,
@@ -88,6 +100,10 @@ export function parseRecipe(json: string, empty: Flow) {
     throw Error("Choose a version 1 Rivlea recipe.");
   raw.interval ??= 0;
   raw.manual ??= false;
+  raw.startup ??= false;
+  raw.waitMinutes ??= 0;
+  raw.modifiedDays ??= 0;
+  raw.folderContains ??= "";
   const safe = JSON.parse(recipe(empty));
   for (const k of Object.keys(safe)) {
     const v = raw[k];
@@ -99,6 +115,14 @@ export function parseRecipe(json: string, empty: Flow) {
       throw Error("Invalid " + k);
     safe[k] = v;
   }
+  if (
+    safe.waitMinutes > 10080 ||
+    safe.modifiedDays > 3650 ||
+    [safe.startup, safe.manual, safe.interval, safe.daily].filter(Boolean)
+      .length > 1 ||
+    (!safe.recurse && safe.folderContains.trim())
+  )
+    throw Error("Check the trigger, subfolder filter and delay.");
   if (!["all", "any", "none"].includes(safe.logic))
     throw Error("Choose a supported match condition.");
   return {

@@ -1,5 +1,36 @@
 # Release checks and limitations
 
+## 0.6.0 Windows desktop preview
+
+This milestone covers Folder Sync, Automations, Cloud Bridge, Activity, Spotlight and Vault recovery. [Using the new features](WORKSPACE-06.md) describes how to preview them. The sections below this release are historical.
+
+### Tested on Windows x64
+
+- The TypeScript check passed. All 33 Node tests passed. The npm audit returned zero known vulnerabilities for the npm tree. No dependency versions changed.
+- Rust release tests passed 45 cases. The child process helper is marked ignored as a standalone test and is invoked by its parent. Local fixtures exercised nested file checks, filters, stable backup naming, stale reviews and preservation of old and new bytes. Workflow tests covered launch, date filtering, path scope and delayed graphs. Invalid choices and conflicting triggers are rejected.
+- Two isolated authenticated WebDAV servers on loopback exercised rclone listing, recursive path search, file and folder identification, copying and verification. SHA-256 and downloaded comparisons detected a changed source. The existing destination was preserved. These tests exercise provider commands, independently of the desktop interface.
+- The read-only Drive discovery check matched the requested fields, scopes and 12 methods against published revision 20261215. It did not transfer account data.
+- A local Vault fixture used rclone crypt, an encrypted KDBX recovery file and a separate destination. The restored data matched the original. Damaged ciphertext, wrong passphrase and an altered KDF cost were rejected. These are integration checks, not an independent security audit.
+- All 107 browser layout cases passed. The matrix includes desktop widths from 760 to 1540 pixels, 380-pixel floating windows, light mode, large type, narrow navigation and synthetic conflict review, batch selection, restore and grouped activity. Run the commands in **Checks to reproduce** below. Fixture records exist only in the loopback test harness.
+
+- The production build produced unsigned NSIS and MSI packages. The NSIS checksum, MSI name, product version and executable size passed. The linker repeated the multiple non-default manifests warning. The in-place app launched and reported 0.6.0. The active account, Quick Share, Folder Sync, Vault, Activity and shortcut targets were checked. The seven profile tables and SQLite integrity matched an online pre-upgrade backup.
+
+### Scope and remaining work
+
+| Area | Status | Remaining verification or work |
+| --- | --- | --- |
+| Windows workspace | Implemented and tested locally | Test clean install and removal on an independent Windows image. |
+| Google accounts and Drive | Existing OAuth, account switching, transfers and sharing preserved | The new recursive and replacement paths need dedicated live account tests, including permission changes during transfer. Restricted scopes can hide duplicate names. |
+| Sync and backup | Reviewed copying, stable polling, versioned uploads and manual conflicts implemented | Provider change tokens, reliable rename tracking, automated retention, configurable per-pair bandwidth and opt-in mirror deletion remain open. |
+| Automations | Defined ordered workflows, optional alternate route and new triggers tested with fixtures | Arbitrary branching, general replay and more event sources remain open. Test unattended delivery separately with dedicated destinations. |
+| Additional providers | Search, quota lookup and batch copy via rclone | Live provider credentials and quota support vary. The bridge has no cross-provider resumable queue or native unified sign-in. Validate each provider with its own test account. |
+| Vault | Experimental export and local restore | Keep independent backups. Verify downloaded snapshots separately. Persistent unlock, independent review and interruption testing remain open. |
+| Activity and search | Grouping, selection, Drive progress, command history and metadata search | Local workers and Drive continue to use separate execution engines. Semantic search and a unified remote history are pending. |
+| Media and local utilities | Existing conversion, shelf, rename, annotation and recording tools | Device capture and codec availability vary. Test display layouts, microphones and system audio on target hardware. |
+| Distribution and online services | Unsigned Windows preview | Signing and signed updates require publisher infrastructure. Hosted sharing pages, file requests and paid license services are outside this desktop release. |
+
+No database migration is needed. New fields on saved pairs, workflows and jobs have backward-compatible defaults. Existing pairs remain nonrecursive. Before rolling back, stop scheduled work and preserve the current profile. An older build cannot interpret new queue guards, backup mode or launch rules. Recover the original build with its matching pre-upgrade database and review outstanding remote actions before reconnecting.
+
 ## 0.5.1 Rivlea interface update
 
 The application name changed from Relay to Rivlea. The Windows application identifier, internal executable name, profile location, saved theme keys and credential identifiers remain compatible. No data migration is required.

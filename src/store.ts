@@ -141,6 +141,7 @@ export const localDefaults = {
   recent: [] as FileItem[],
   pins: [] as Entry[][],
   searches: [] as string[],
+  commands: [] as string[],
 };
 export type Settings = typeof defaults;
 type Local = typeof localDefaults;

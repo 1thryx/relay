@@ -31,6 +31,7 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  set({accounts:[account],active:account.id,local:{...get().local,pins:[[root,{name:'Project files',id:'abc'}]]}})
  const x=new URLSearchParams(location.search), view=x.get("view")||"Automations";
  go(view);if(x.has('identities'))set({modal:'account',accounts:[account,{...account,id:'second',alias:'Studio work',email:'work@example.invalid'}]});if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
+ if(x.has('tasks'))set({transfers:[{id:'local-queue',batch:'test-batch',owner:account.id,created:Date.now(),kind:'upload',state:'Uploading',size:800,done:100,speed:22,name:'Large new version of the studio delivery.zip'}],work:[{id:'work',kind:'Cloud Bridge',name:'Copy and verify batch',state:'Running',created:Date.now()}]});
  if(view==='Quick Share'){
    const jobs=['Project presentation.pdf','Full length interview.mp4','Design assets.zip','An extremely long file name that must never overlap the transfer actions or status in a narrow window.png'].map((name,i)=>({name,id:'transfer'+i,owner:account.id,created:Date.now(),size:345678,done:345678,state:'Completed',kind:'upload',path:name,link:'https://example.invalid/'+i}));
    set({transfers: jobs});
@@ -41,7 +42,11 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  if(x.has("advanced"))document.querySelector("details.captureOptions summary")?.click(); if(x.has("rule"))document.querySelector(".recipes button")?.click()
 
  setTimeout(async()=>{
- let issues=[];
+ let issues=[]; const clickLabel=label=>[...document.querySelectorAll('.bench button')].find(b=>b.textContent.trim()===label)?.click();const renderFrame=()=>new Promise(r=>setTimeout(r,90));
+ if(x.has('restore')){clickLabel('Restore from backup');await renderFrame();if(!document.querySelector('input[name=next]'))issues.push('restore form missing')}
+ if(x.has('conflict')){clickLabel('Browse');await renderFrame();document.querySelector('.syncRecursive input')?.click();document.querySelector('.bench summary')?.click();await renderFrame();clickLabel('Preview changes');await renderFrame();const pick=document.querySelector('.syncChange select');if(pick){pick.value='both';pick.dispatchEvent(new Event('change',{bubbles:true}));await renderFrame()}if(!document.querySelector('.syncChange')||!document.body.innerText.includes('Clear choices'))issues.push('missing conflict decisions')}
+ if(x.has('connected')){clickLabel('Find connections');await renderFrame();clickLabel('Select 2');await renderFrame();if(!document.querySelector('.cloudFind')||!document.body.innerText.includes('2 items selected'))issues.push('missing provider selection')}
+ if(x.has('tasks')){let sel=document.querySelector('[aria-label="Group tasks"]');if(sel){sel.value='Batch';sel.dispatchEvent(new Event('change',{bubbles:true}));await renderFrame()} if(!document.querySelector('.activityGroup')||!document.querySelector('.activityJob progress'))issues.push('missing task groups')}
  if(document.title!=='Rivlea'||document.querySelector('.statusLine'))issues.push('old branding or footer')
  const box=s=>document.querySelector(s)?.getBoundingClientRect();
  const brand=box('.brand > span'); if(brand&&brand.height>box('header').height-3)issues.push('wrapped window title')
@@ -81,7 +86,7 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
  let b=document.querySelector('.workspace');
  if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
- const msg={view: view+(x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
+ const msg={view: view+(x.has('restore')?' restore':x.has('tasks')?' grouped':x.has('conflict')?' review':x.has('connected')?' batch':x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
  if(parent!==window)parent.postMessage(msg,location.origin)
  },580)}
  bench()
@@ -94,7 +99,7 @@ entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.fo
 window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
 `;
 const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
-const all=[760,890,1040,1200,1540].flatMap(w=>['Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+const all=[760,890,1040,1200,1540].flatMap(w=>['Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Cloud Bridge&connected','Vault&restore','Activity&tasks','Folder Sync&conflict','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
 all.push([380,"Drop Shelf&quick"],[380,"Quick Share&quick"])
 let issueCount=0
 function step(){
@@ -139,7 +144,7 @@ const server = await createServer({
             )
             .replace(
               "if (!native)\n    throw Error(",
-              'if(name==="preview_file")return window.relayPDF as T;if(name==="drive_action")return {storageQuota:{usage:"1010267150",limit:"2000000000"}} as T;if(name==="catalog")return {...window.relayFixtures,usage:[],at:Date.now(),partial:false,cached:true} as T;if(name==="local_index")return {files:[]} as T; if(!native)throw Error(',
+              'if(name==="cloud")return (data.action==="remotes"?[{name:"Studio",kind:"webdav"},{name:"Archive",kind:"drive"}]:[{Name:"Images",IsDir:true},{Name:"Demo.mov",IsDir:false,Size:1000}]) as T;if(name==="pick")return ["Test folder"] as T;if(name==="reconcile")return {digest:"review",count:0,rows:[{name:"Drafts/Very-long-local-file-name-for-testing-narrow-windows.png",action:"Conflict",choices:["local","drive","both"]}]} as T;if(name==="preview_file")return window.relayPDF as T;if(name==="drive_action")return {storageQuota:{usage:"1010267150",limit:"2000000000"}} as T;if(name==="catalog")return {...window.relayFixtures,usage:[],at:Date.now(),partial:false,cached:true} as T;if(name==="local_index")return {files:[]} as T; if(!native)throw Error(',
             );
       },
       transformIndexHtml(html) {

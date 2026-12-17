@@ -58,3 +58,28 @@ test("branch attaches to filter and imports cannot bind an alternate destination
   assert.ok(!graph(imported).nodes.includes("alternate"));
   assert.throws(() => parseRecipe(recipe({ ...d, interval: -1 }), rule));
 });
+
+test("launch recipes and delays survive a safe round trip", () => {
+  const d = {
+    ...rule,
+    startup: true,
+    waitMinutes: 120,
+    modifiedDays: 5,
+    recurse: true,
+    folderContains: "cuts",
+    branchParent: "other",
+    branchExtensions: "mov",
+  };
+  const copy = parseRecipe(recipe(d), rule);
+  assert.equal(copy.waitMinutes, 120);
+  assert.equal(copy.modifiedDays, 5);
+  assert.equal(copy.folderContains, "cuts");
+  assert.equal(copy.startup, true);
+  assert.deepEqual(graph(d).edges.at(-1), ["wait", "alternate"]);
+  assert.throws(() => parseRecipe(recipe({ ...d, manual: true }), rule));
+  assert.throws(() => parseRecipe(recipe({ ...d, waitMinutes: 10081 }), rule));
+  const old = JSON.parse(recipe(rule));
+  for (const k of ["startup", "waitMinutes", "folderContains", "modifiedDays"])
+    delete old[k];
+  assert.equal(parseRecipe(JSON.stringify(old), rule).waitMinutes, 0);
+});

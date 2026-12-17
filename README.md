@@ -4,6 +4,10 @@
 
 Rivlea is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Rivlea account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
 
+## Rivlea 0.6.0
+
+See the [desktop guide](docs/WORKSPACE-06.md) for nested folder comparisons, per-file conflict choices, versioned backups, launch rules, transfer delays, Cloud Bridge search and verified batch copies. [Vault](docs/VAULT.md) can restore an encrypted export into a separate local vault. A limited Drive account still sees only the files Google makes available to Rivlea. No schema change is required.
+
 ## Rivlea 0.5.1
 
 Relay is now **Rivlea**. Quick Share puts the upload controls beside the illustration when space permits and stacks them in smaller windows. Storage usage is available from **Storage** and the account chooser. The task button in the title bar shows active work. The workspace extends to the bottom edge.
@@ -98,7 +102,10 @@ npm test
 node scripts/check-drive.mjs
 cargo test --release --manifest-path src-tauri/Cargo.toml
 npm run tauri build
+.\scripts\verify-release.ps1
 ```
+
+The optional read-only verification script checks the unsigned Windows x64 bundles and prints SHA-256 hashes. Run it from the same PowerShell session so it finds the build directory. It requires Node 22.2 or later. A checksum does not verify a publisher.
 
 The contract test fetches Google's published Drive discovery document without authorization. Other tests use local fixtures, a random loopback port, temporary SQLite files, and a disposable Credential Manager entry. They do not use a real Google account. The build puts the NSIS and MSI bundles in `$env:CARGO_TARGET_DIR\release\bundle` or, by default, `src-tauri\target\release\bundle`. Tauri fetches the NSIS and WiX toolsets during the first build. MSI packaging requires Windows Installer tooling and VBScript support. See [Tauri's Windows installer guide](https://v2.tauri.app/distribute/windows-installer/). Stop any copy running directly from the target directory before packaging. For GNU builds, keep WebView2Loader.dll beside the EXE when testing a raw binary.
 

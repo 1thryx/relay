@@ -9,6 +9,7 @@ import {
   Redo2,
   FolderOpen,
   Filter,
+  Timer,
   Image,
   FilePenLine,
   CloudUpload,
@@ -21,6 +22,7 @@ import { leaf } from "./workspace";
 const icons: Record<string, typeof FolderOpen> = {
   watch: FolderOpen,
   filter: Filter,
+  wait: Timer,
   optimize: Image,
   rename: FilePenLine,
   upload: CloudUpload,
@@ -54,6 +56,7 @@ export function FlowMap({
   const desc: Record<string, string> = {
     watch: d.source ? leaf(d.source) : "Choose folder",
     filter: d.extensions || d.logic + " conditions",
+    wait: d.waitMinutes + " min",
     optimize: "WebP / MP4",
     rename: d.rename,
     upload: d.destination,
@@ -64,7 +67,7 @@ export function FlowMap({
   const place = (i: number) =>
     pos[nodes[i]] ||
     (nodes[i] === "alternate"
-      ? { x: 358, y: 125 }
+      ? { x: d.waitMinutes ? 528 : 358, y: 125 }
       : { x: 18 + i * 170, y: 36 });
   function change(p: Partial<Flow>) {
     back([...past, d].slice(-20));
@@ -168,7 +171,9 @@ export function FlowMap({
               style={{ position: "absolute", pointerEvents: "none" }}
             >
               {nodes.slice(1).map((n, i) => {
-                const a = place(n === "alternate" ? 1 : i),
+                const a = place(
+                    n === "alternate" ? (d.waitMinutes ? 2 : 1) : i,
+                  ),
                   b = place(i + 1);
                 return (
                   <path

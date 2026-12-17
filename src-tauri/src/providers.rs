@@ -37,7 +37,7 @@ impl Provider for Remote<'_> {
             copy: true,
             permissions: false,
             revisions: false,
-            search: false,
+            search: true,
             trash: false,
         }
     }

@@ -134,6 +134,9 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job) -> R<()> {
             }
         }
     }
+    if crate::sync::finish_download(j, &temp).await? {
+        return Ok(());
+    }
     let dir = j
         .path
         .parent()

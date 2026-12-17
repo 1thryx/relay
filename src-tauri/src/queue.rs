@@ -39,6 +39,7 @@ pub struct Job {
     pub copy: bool,
     pub format: String,
     pub checksum: String,
+    pub sync_guard: Option<crate::sync::Guard>,
     #[serde(skip)]
     pub control: Option<watch::Sender<String>>,
 }
@@ -369,6 +370,7 @@ pub async fn schedule(app: AppHandle) {
     }
 }
 async fn transfer(s: &App, a: &AppHandle, j: &mut Job, parent: &str) -> R<()> {
+    crate::sync::preflight(s, j, parent).await?;
     if j.download() {
         return download::run(s, a, j).await;
     }

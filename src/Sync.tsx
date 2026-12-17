@@ -7,6 +7,8 @@ import {
   Download,
   Check,
   AlertCircle,
+  FolderTree,
+  Archive,
 } from "lucide-react";
 import {
   call,
@@ -24,7 +26,14 @@ import { targets } from "./workspace";
 type Diff = {
   digest: string;
   count: number;
-  rows: { name: string; action: string }[];
+  rows: {
+    name: string;
+    action: string;
+    choices: string[];
+    newFolder: boolean;
+    missingFolder: boolean;
+    target?: string;
+  }[];
 };
 type Pair = {
   source: string;
@@ -33,6 +42,9 @@ type Pair = {
   include: string;
   exclude: string;
   maximum: number;
+  recursive: boolean;
+  omit: string;
+  contains: string;
 };
 type Schedule = {
   id: string;
@@ -47,11 +59,13 @@ type Schedule = {
 const interval = (m: number) =>
   m < 60 ? m + " min" : m === 1440 ? "24 hours" : m / 60 + " hr";
 const directionLabel = (mode: string) =>
-  mode === "upload"
-    ? "Upload only"
-    : mode === "download"
-      ? "Download only"
-      : "Both ways";
+  mode === "backup"
+    ? "Versioned backup"
+    : mode === "upload"
+      ? "Upload only"
+      : mode === "download"
+        ? "Download only"
+        : "Both ways";
 const control = <T,>(
   uid: string,
   action: string,
@@ -68,6 +82,12 @@ export default function Sync() {
     [parent, dest] = useState("root"),
     [mode, direction] = useState("both"),
     [diff, show] = useState<Diff>(),
+    [picks, resolve] = useState<Record<string, string>>({}),
+    [query, search] = useState(""),
+    [limit, more] = useState(120),
+    [recursive, deep] = useState(false),
+    [omit, excludeDirs] = useState(""),
+    [contains, pattern] = useState(""),
     [filter, choose] = useState("All");
   const folders = targets(local.destination, local.pins);
   const account = accounts.find((a) => a.id === active);
@@ -78,7 +98,47 @@ export default function Sync() {
     [maximum, cap] = useState(0),
     [minutes, every] = useState(15),
     [reviewing, inspect] = useState("");
-  const pair = { source, parent, mode, include, exclude, maximum };
+  const pair = {
+    source,
+    parent,
+    mode,
+    include,
+    exclude,
+    maximum,
+    recursive,
+    omit,
+    contains,
+  };
+  const selected = Object.keys(picks).length,
+    foldersToRestore = new Set(
+      Object.entries(picks)
+        .filter(([, v]) => v === "local")
+        .flatMap(([name]) => {
+          const parts = name.split("/");
+          return parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
+        }),
+    ),
+    planned =
+      (diff?.count ?? 0) +
+      selected +
+      (diff?.rows.filter(
+        (r) => r.missingFolder && !r.newFolder && foldersToRestore.has(r.name),
+      ).length ?? 0);
+  const blocked = diff?.rows.some((r) =>
+    [
+      "Conflict",
+      "Drive changed",
+      "Local changed",
+      "Possible deletion",
+      "Name collision",
+    ].includes(r.action),
+  );
+  const rows =
+    diff?.rows.filter(
+      (r) =>
+        (filter === "All" || filter === r.action) &&
+        r.name.toLowerCase().includes(query.trim().toLowerCase()),
+    ) ?? [];
   const label = (p: string) => folders.find((f) => f.id === p)?.name || p;
   const update = (action: string, id = "") =>
     control<Schedule[]>(active, action, id).then(saved);
@@ -100,6 +160,9 @@ export default function Sync() {
     only(p.include);
     skip(p.exclude);
     cap(p.maximum);
+    deep(p.recursive);
+    excludeDirs(p.omit);
+    pattern(p.contains);
     inspect(id);
     show(undefined);
     await compare(undefined, p);
@@ -122,9 +185,13 @@ export default function Sync() {
       pair: selection,
       uid: active,
       preview,
+      resolutions: preview ? picks : {},
     });
     if (!preview) {
       show(result);
+      resolve({});
+      search("");
+      more(120);
       choose("All");
     } else {
       show(undefined);
@@ -143,9 +210,9 @@ export default function Sync() {
         <button onClick={() => go("Automations")}>Scheduled uploads</button>
       </div>
       <p className="intro">
-        Compare one folder level by checksum. Apply copies missing files only.
-        Changed files, potential deletions, duplicates and subfolders stay
-        untouched.
+        Compare by checksum before copying. Review changes on either side or
+        keep a separate backup of every version. Files are never automatically
+        deleted.
       </p>
       {plans.length > 0 && (
         <section className="pairList">
@@ -166,8 +233,9 @@ export default function Sync() {
                 </span>
               </div>
               <small className="truncate">
-                {directionLabel(p.pair.mode)} · {label(p.pair.parent)} · Every{" "}
-                {interval(p.minutes)}
+                {directionLabel(p.pair.mode)}
+                {p.pair.recursive ? " · Includes subfolders" : ""} ·{" "}
+                {label(p.pair.parent)} · Every {interval(p.minutes)}
               </small>
               <p>{p.summary}</p>
               <small>
@@ -301,6 +369,7 @@ export default function Sync() {
             <option value="both">Add missing files both ways</option>
             <option value="upload">Upload missing files</option>
             <option value="download">Download missing files</option>
+            <option value="backup">Back up changed versions</option>
           </select>
           <button
             className="primary"
@@ -311,9 +380,46 @@ export default function Sync() {
             {busy ? "Comparing…" : "Preview changes"}
           </button>
         </div>
+        <label className="row syncRecursive">
+          <input
+            type="checkbox"
+            checked={recursive}
+            disabled={busy}
+            onChange={(e) => deep(e.target.checked)}
+          />
+          Include subfolders
+        </label>
+        {mode === "backup" && (
+          <small>
+            Each distinct version gets a checksum in its Drive filename. No old
+            backups are removed. Choose a separate backup folder.
+          </small>
+        )}
         <details>
-          <summary>Filter by file type or size</summary>
+          <summary>File and folder filters</summary>
           <div className="pairFilters">
+            <label>
+              Filename contains
+              <input
+                value={contains}
+                maxLength={128}
+                disabled={busy}
+                placeholder="Invoice"
+                onChange={(e) => pattern(e.target.value)}
+              />
+            </label>
+            {recursive && (
+              <label>
+                Skip folders
+                <input
+                  value={omit}
+                  maxLength={128}
+                  disabled={busy}
+                  placeholder="Drafts, Cache"
+                  onChange={(e) => excludeDirs(e.target.value)}
+                />
+              </label>
+            )}
             <label>
               Only extensions
               <input
@@ -362,35 +468,71 @@ export default function Sync() {
       {diff && (
         <>
           <div className="row between flex-wrap">
+            <input
+              aria-label="Filter paths"
+              placeholder="Filter paths"
+              type="search"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                more(120);
+              }}
+            />
             <select
               aria-label="Show changes"
               value={filter}
-              onChange={(e) => choose(e.target.value)}
+              onChange={(e) => {
+                choose(e.target.value);
+                more(120);
+              }}
             >
               {["All", ...new Set(diff.rows.map((r) => r.action))].map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
             <button
-              disabled={busy || diff.count > 250}
+              disabled={busy || planned > 250}
+              className="primary"
               onClick={() =>
                 ask(
                   "Apply reviewed comparison?",
-                  diff.count +
-                    (diff.count === 1 ? " new copy. " : " new copies. ") +
-                    "Drive uploads inherit destination access. Downloads stay local. Saves a baseline for matched files. Existing files are kept.",
+                  planned +
+                    " items. " +
+                    (selected
+                      ? "Use local updates the existing Drive file and keeps its sharing settings. Use Drive saves the original in .rivlea-versions. Keep both puts your original beside the download. "
+                      : "") +
+                    "New uploads inherit folder access. Unresolved changes stay untouched.",
                   () => compare(diff.digest),
                 )
               }
             >
-              {diff.count
-                ? "Queue " +
-                  diff.count +
-                  (diff.count === 1 ? " copy" : " copies")
+              {planned
+                ? "Queue " + planned + (planned === 1 ? " item" : " items")
                 : "Save matches"}
             </button>
           </div>
-          {!reviewing && (
+          {blocked && (
+            <div className="well stack pairSchedule">
+              <b>
+                {selected
+                  ? selected + " decisions ready"
+                  : "Review differences"}
+              </b>
+              <small>
+                Use local updates the existing Drive revision. Use Drive saves
+                the original in .rivlea-versions. Keep both places your original
+                alongside the download. A later upload can include that copy.
+                Possible deletions can only be restored. Resolve differences
+                before scheduling.
+              </small>
+              {selected > 0 && (
+                <button disabled={busy} onClick={() => resolve({})}>
+                  Clear choices
+                </button>
+              )}
+            </div>
+          )}
+          {!blocked && !reviewing && (
             <div className="well stack pairSchedule">
               <b>Automatic copies</b>
               <small>
@@ -424,6 +566,7 @@ export default function Sync() {
                         source +
                         " · " +
                         directionLabel(mode) +
+                        (recursive ? " including subfolders" : "") +
                         " every " +
                         interval(minutes) +
                         ". Applies to existing and future matching files. No deletions. A shared Drive folder can expose uploads to other people.",
@@ -439,28 +582,75 @@ export default function Sync() {
           {!diff.rows.length && (
             <p className="intro">Both folders are empty.</p>
           )}
-          {diff.count > 250 && (
-            <p>Compare a smaller folder with up to 250 new files.</p>
+          {planned > 250 && (
+            <p>Narrow the comparison to 250 items including new folders.</p>
           )}
-          {diff.rows
-            .filter((r) => filter === "All" || filter === r.action)
-            .map((r) => {
-              const I =
-                r.action === "Upload"
-                  ? Upload
-                  : r.action === "Download"
-                    ? Download
-                    : r.action === "Matched"
-                      ? Check
-                      : AlertCircle;
-              return (
-                <div className="logRow" key={r.name}>
-                  <I size={15} />
-                  <b className="truncate flex-1">{r.name}</b>
-                  <span>{r.action}</span>
+          <small>
+            {rows.length} of {diff.rows.length} entries
+          </small>
+          {rows.slice(0, limit).map((r) => {
+            const I =
+              r.action === "Folder"
+                ? FolderTree
+                : r.action === "Backup"
+                  ? Archive
+                  : r.action === "Upload"
+                    ? Upload
+                    : r.action === "Download"
+                      ? Download
+                      : ["Matched", "Backed up"].includes(r.action)
+                        ? Check
+                        : AlertCircle;
+            return (
+              <div className="logRow syncChange" key={r.name}>
+                <I size={15} />
+                <div className="stack">
+                  <b>{r.name}</b>
+                  {r.target && <small>Save as {r.target}</small>}
                 </div>
-              );
-            })}
+                <span>
+                  {r.newFolder ||
+                  (r.missingFolder && foldersToRestore.has(r.name))
+                    ? "Create folder"
+                    : r.action}
+                </span>
+                {!!r.choices?.length && (
+                  <select
+                    disabled={busy}
+                    aria-label={"Resolve " + r.name}
+                    value={
+                      Object.prototype.hasOwnProperty.call(picks, r.name)
+                        ? picks[r.name]
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const next = { ...picks, [r.name]: e.target.value };
+                      if (!e.target.value) delete next[r.name];
+                      resolve(next);
+                    }}
+                  >
+                    <option value="">Skip</option>
+                    {r.choices.map((k) => (
+                      <option key={k} value={k}>
+                        {k === "both"
+                          ? "Keep both"
+                          : r.action === "Possible deletion"
+                            ? k === "local"
+                              ? "Restore on Drive"
+                              : "Restore locally"
+                            : k === "local"
+                              ? "Use local"
+                              : "Use Drive"}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            );
+          })}
+          {rows.length > limit && (
+            <button onClick={() => more(limit + 120)}>Show more</button>
+          )}
         </>
       )}
     </div>
