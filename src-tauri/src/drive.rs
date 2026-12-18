@@ -7,7 +7,7 @@ use reqwest::{Method, RequestBuilder, Response};
 use serde_json::json;
 pub const API: &str = "https://www.googleapis.com/drive/v3";
 pub const FOLDER: &str = "application/vnd.google-apps.folder";
-pub const FIELDS:&str="id,name,mimeType,size,createdTime,modifiedTime,viewedByMeTime,description,parents,shared,starred,trashed,webViewLink,hasThumbnail,thumbnailLink,shortcutDetails,md5Checksum,sharedWithMeTime,permissions(id,type,role,emailAddress,displayName,expirationTime,allowFileDiscovery)";
+pub const FIELDS:&str="id,name,mimeType,size,ownedByMe,createdTime,modifiedTime,viewedByMeTime,description,parents,shared,starred,trashed,webViewLink,hasThumbnail,thumbnailLink,shortcutDetails,md5Checksum,sharedWithMeTime,permissions(id,type,role,emailAddress,displayName,expirationTime,allowFileDiscovery)";
 pub fn network(e: reqwest::Error) -> String {
     if e.is_timeout() {
         "Temporary timeout. Check your connection."

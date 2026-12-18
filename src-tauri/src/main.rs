@@ -5,6 +5,7 @@ mod capture;
 mod catalog;
 mod db;
 mod desk;
+mod discovery;
 mod download;
 mod drive;
 mod identities;
@@ -46,6 +47,8 @@ struct App {
     vault: vault::Lockbox,
     recorder: recorder::Recorder,
     pool: tasks::Pool,
+    indexing: tokio::sync::Mutex<()>,
+    scanning: tokio::sync::Mutex<()>,
     db: db::Db,
     dir: PathBuf,
     http: reqwest::Client,
@@ -55,6 +58,7 @@ struct App {
     automation: Mutex<()>,
     allowed: Mutex<HashSet<PathBuf>>,
     wake: tokio::sync::Notify,
+    sync_gates: Mutex<HashMap<String, tokio::time::Instant>>,
     gate: tokio::sync::Mutex<tokio::time::Instant>,
     config: Mutex<()>,
     clipboard: tokio::sync::Mutex<()>,
@@ -357,6 +361,8 @@ fn main() {
             a.manage(App {
                 vault: Default::default(),
                 recorder: Default::default(),
+                indexing: Default::default(),
+                scanning: Default::default(),
                 pool: tasks::Pool::new(&db),
                 shelf: Mutex::new(shelf::restore(&db).map_err(std::io::Error::other)?),
                 dir,
@@ -368,6 +374,7 @@ fn main() {
                 allowed: Mutex::default(),
                 tokens: Default::default(),
                 wake: Default::default(),
+                sync_gates: Default::default(),
                 gate: tokio::sync::Mutex::new(tokio::time::Instant::now()),
                 config: Mutex::new(()),
                 clipboard: Default::default(),

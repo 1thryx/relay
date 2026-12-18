@@ -39,11 +39,65 @@ pub struct Job {
     pub copy: bool,
     pub format: String,
     pub checksum: String,
+    pub sync_kib: u64,
     pub sync_guard: Option<crate::sync::Guard>,
     #[serde(skip)]
     pub control: Option<watch::Sender<String>>,
 }
+
+fn reserve(
+    gates: &mut HashMap<String, tokio::time::Instant>,
+    batch: &str,
+    now: tokio::time::Instant,
+    bytes: usize,
+    kib: u64,
+) -> tokio::time::Instant {
+    if kib == 0 || batch.is_empty() || bytes == 0 {
+        return now;
+    }
+    gates.retain(|_, until| *until > now);
+    let end = gates.entry(batch.to_owned()).or_insert(now);
+    *end += Duration::from_secs_f64(bytes as f64 / (kib as f64 * 1024.));
+    *end
+}
+#[test]
+fn limits_pool_both_directions_without_throttling_another_pair() {
+    use tokio::time::Instant;
+    let now = Instant::now();
+    let mut slots = HashMap::new();
+    assert_eq!(
+        reserve(&mut slots, "A", now, 131072, 128),
+        now + Duration::from_secs(1)
+    );
+    assert_eq!(
+        reserve(&mut slots, "A", now, 65536, 128),
+        now + Duration::from_millis(1500)
+    );
+    assert_eq!(
+        reserve(&mut slots, "B", now, 65536, 128),
+        now + Duration::from_millis(500)
+    );
+    assert_eq!(reserve(&mut slots, "C", now, 65536, 0), now);
+    assert_eq!(
+        reserve(&mut slots, "A", now + Duration::from_secs(2), 131072, 128),
+        now + Duration::from_secs(3)
+    );
+    assert_eq!(slots.len(), 1);
+}
 impl Job {
+    pub fn next_sync_slot(&self, s: &App, len: usize) -> tokio::time::Instant {
+        let now = tokio::time::Instant::now();
+        if self.sync_kib == 0 || self.sync_guard.is_none() {
+            return now;
+        }
+        reserve(
+            &mut s.sync_gates.lock().unwrap(),
+            &self.batch,
+            now,
+            len,
+            self.sync_kib,
+        )
+    }
     pub fn new(u: &str, kind: &str, n: &str) -> Self {
         Self {
             id: uuid(),
@@ -103,6 +157,15 @@ pub fn enqueue(s: &App, app: &AppHandle, items: Vec<Job>) -> R<()> {
     commit(s, app, items, None)
 }
 pub fn commit(s: &App, app: &AppHandle, items: Vec<Job>, setting: Option<(String, Val)>) -> R<()> {
+    commit_run(s, app, items, setting, None)
+}
+pub fn commit_run(
+    s: &App,
+    app: &AppHandle,
+    items: Vec<Job>,
+    setting: Option<(String, Val)>,
+    run: Option<(&str, &str)>,
+) -> R<()> {
     if items.is_empty() {
         return Err("No files were selected.".into());
     }
@@ -112,6 +175,16 @@ pub fn commit(s: &App, app: &AppHandle, items: Vec<Job>, setting: Option<(String
         let tx = db.transaction().map_err(err)?;
         for j in &items {
             save(&tx, j)?
+        }
+        if let Some((rule, title)) = run {
+            let owner = &items[0].owner;
+            let ids = items.iter().map(|j| &j.id).collect::<Vec<_>>();
+            tx.execute(
+                "INSERT INTO workflow_runs(id,owner,rule,created,jobs,summary) VALUES(?,?,?,?,?,?)",
+                params![uuid(), owner, rule, now(), json!(ids).to_string(), title],
+            )
+            .map_err(err)?;
+            tx.execute("DELETE FROM workflow_runs WHERE owner=?1 AND id NOT IN (SELECT id FROM workflow_runs WHERE owner=?1 ORDER BY created DESC LIMIT 200)",[owner]).map_err(err)?;
         }
         if let Some((k, v)) = setting {
             tx.execute(

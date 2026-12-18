@@ -30,7 +30,7 @@ import {
 import { useBusy, Toggle, IconButton } from "./ui";
 import { targets, leaf } from "./workspace";
 import { FlowMap } from "./FlowMap";
-import { graph } from "./workflowModel";
+import { graph, emptyRoute, type Route } from "./workflowModel";
 const presets = [
   ["Video delivery", "mp4, mov, mkv, webm", 100, true, ""],
   ["Photo exports", "jpg, jpeg, png, webp", 0, true, ""],
@@ -59,6 +59,8 @@ const initial = (i = 0) => ({
   modifiedDays: 0,
   folderContains: "",
   branchExtensions: "",
+  pattern: "",
+  routes: [] as Route[],
   branchParent: "",
   branchLabel: "",
   group: false,
@@ -73,13 +75,19 @@ type Rule = ReturnType<typeof initial> & {
   warning: string;
 };
 export default function Automations() {
-  const { active, local, accounts } = useApp();
+  const { active, local, accounts, transfers } = useApp();
+  const [history, saveHistory] = useState<
+    { id: string; rule: string; title: string; at: number; jobs: string[] }[]
+  >([]);
+  const byId = new Map(transfers.map((j) => [j.id, j]));
   const [rules, setRules] = useState<Rule[]>([]),
     [draft, edit] = useState(initial()),
     [open, toggle] = useState(false),
     [preview, show] = useState<{
       count: number;
       alternate?: number;
+      routes?: number[];
+      primary?: number;
       sample: string[];
     }>();
   const { run, error, busy } = useBusy();
@@ -96,6 +104,12 @@ export default function Automations() {
     const load = async () => {
       const list = await request("list");
       if (alive) setRules(list);
+      const h = await call<typeof history>("workflows", {
+        uid: active,
+        action: "history",
+        input: {},
+      });
+      if (alive) saveHistory(h);
     };
     task(load());
     const id = setInterval(() => task(load()), 15000);
@@ -113,7 +127,7 @@ export default function Automations() {
     toast("Automation enabled");
   }
   function start(i: number) {
-    edit(initial(i));
+    edit({ ...initial(i), waitMinutes: get().settings.defaultWait });
     toggle(true);
     show(undefined);
   }
@@ -180,6 +194,12 @@ export default function Automations() {
                     edit({
                       ...initial(3),
                       title: r.title + " copy",
+                      pattern: r.pattern || "",
+                      routes: (r.routes ?? []).map((v) => ({
+                        ...v,
+                        parent: "",
+                        label: "",
+                      })),
                       daily: r.daily,
                       interval: r.interval || 0,
                       manual: !!r.manual,
@@ -266,10 +286,44 @@ export default function Automations() {
                 {r.copy ? " · Auto-copy" : ""}
                 {r.group ? " · Dated folders" : ""}
               </small>
+              {r.routes?.length > 0 && (
+                <small>
+                  {r.routes.map((v, i) => i + 1 + " → " + v.label).join(" · ")}
+                </small>
+              )}
               {r.warning && <p className="error">{r.warning}</p>}
             </article>
           ))}
         </section>
+      )}
+      {!open && history.length > 0 && (
+        <details className="runList">
+          <summary>Run history · {history.length} batches</summary>
+          {history.map((h) => {
+            const batch = h.jobs.map((id) => byId.get(id));
+            const completed = batch.filter(
+              (j) => j?.state === "Completed",
+            ).length;
+            const failed = batch.find((j) => j?.state === "Failed");
+            const missing = batch.filter((j) => !j).length;
+            return (
+              <div className="logRow" key={h.id}>
+                <div className="min-w-0 flex-1">
+                  <b className="truncate">{h.title}</b>
+                  <small>
+                    {new Date(h.at).toLocaleString()} · {completed}/
+                    {batch.length} tasks complete{" "}
+                    {missing ? " · " + missing + " archived" : ""}
+                  </small>
+                  {failed && (
+                    <p className="error">{failed.error || "Transfer failed"}</p>
+                  )}
+                </div>
+                <button onClick={() => go("Uploads")}>Transfers</button>
+              </div>
+            );
+          })}
+        </details>
       )}
       {!open && (
         <>
@@ -523,6 +577,15 @@ export default function Automations() {
                 </label>
               )}
               <label>
+                Filename regex · always required if set
+                <input
+                  placeholder="(?i)^final"
+                  maxLength={128}
+                  value={draft.pattern}
+                  onChange={(e) => patch({ pattern: e.target.value })}
+                />
+              </label>
+              <label>
                 Match
                 <select
                   value={draft.logic}
@@ -659,6 +722,11 @@ export default function Automations() {
                 </small>
               </>
             )}
+            <RouteRules
+              routes={draft.routes}
+              options={destinations.filter((d) => d.id !== draft.parent)}
+              update={(routes) => patch({ routes })}
+            />
             {(
               [
                 [
@@ -723,6 +791,11 @@ export default function Automations() {
                           draft.branchLabel +
                           " with inherited permissions"
                         : "") +
+                      (draft.routes.length
+                        ? ". Ordered routes to " +
+                          draft.routes.map((v) => v.label).join(", ") +
+                          ". Unmatched files follow the main route"
+                        : "") +
                       ". " +
                       (draft.include
                         ? "Existing matches will also upload. "
@@ -744,7 +817,12 @@ export default function Automations() {
           </div>
           {preview && (
             <div className="well">
-              {preview.count} matches now ·{" "}
+              {preview.count} matches now · {preview.primary ?? 0} main ·{" "}
+              {preview.routes?.map((n, i) => (
+                <span key={i}>
+                  {n} to {draft.routes[i]?.label} ·{" "}
+                </span>
+              ))}{" "}
               {preview.alternate
                 ? preview.alternate + " via alternate route · "
                 : ""}
@@ -762,5 +840,153 @@ export default function Automations() {
       )}
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+function RouteRules({
+  routes,
+  options,
+  update,
+}: {
+  routes: Route[];
+  options: { id: string; name: string }[];
+  update: (routes: Route[]) => void;
+}) {
+  const setRoute = (i: number, change: Partial<Route>) =>
+    update(routes.map((r, n) => (n === i ? { ...r, ...change } : r)));
+  function move(i: number, by: number) {
+    const next = [...routes];
+    next.splice(i + by, 0, ...next.splice(i, 1));
+    update(next);
+  }
+  return (
+    <section className="routeRules">
+      <div className="row between flex-wrap">
+        <b>Conditional routes</b>
+        <button
+          disabled={routes.length === 6}
+          onClick={() => update([...routes, emptyRoute()])}
+        >
+          <Plus />
+          Add route
+        </button>
+      </div>
+      <small>
+        After the alternate route, the first matching rule wins. All its
+        conditions must match. Remaining files use the main route. Each
+        destination inherits its folder permissions.
+      </small>
+      {routes.map((r, i) => (
+        <article key={i} id={"route" + (i + 1)} className="routeCard">
+          <div className="row between flex-wrap">
+            <b>Route {i + 1}</b>
+            <div className="row flex-wrap">
+              <button
+                className="subtle"
+                disabled={!i}
+                onClick={() => move(i, -1)}
+              >
+                Up
+              </button>
+              <button
+                className="subtle"
+                disabled={i === routes.length - 1}
+                onClick={() => move(i, 1)}
+              >
+                Down
+              </button>
+              <button
+                className="subtle"
+                onClick={() => update(routes.filter((_, n) => n !== i))}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+          <div className="pairFilters">
+            <label>
+              Extensions
+              <input
+                maxLength={100}
+                value={r.extensions}
+                placeholder="jpg, png"
+                onChange={(e) => setRoute(i, { extensions: e.target.value })}
+              />
+            </label>
+            <label>
+              Name contains
+              <input
+                maxLength={100}
+                placeholder="Final"
+                value={r.contains}
+                onChange={(e) => setRoute(i, { contains: e.target.value })}
+              />
+            </label>
+            <label>
+              MIME prefix
+              <input
+                maxLength={60}
+                value={r.mime}
+                placeholder="image/"
+                onChange={(e) => setRoute(i, { mime: e.target.value })}
+              />
+            </label>
+            <label>
+              Minimum MiB
+              <input
+                min={0}
+                max={1048576}
+                type="number"
+                value={r.minimum}
+                onChange={(e) =>
+                  setRoute(i, {
+                    minimum: Math.min(
+                      1048576,
+                      Math.max(0, Math.floor(+e.target.value)),
+                    ),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Send to
+              <select
+                value={options.some((d) => d.id === r.parent) ? r.parent : ""}
+                onChange={(e) =>
+                  setRoute(i, {
+                    parent: e.target.value,
+                    label: e.target.selectedOptions[0].text,
+                  })
+                }
+              >
+                <option value="">Choose pinned folder</option>
+                {options.map((d) => (
+                  <option value={d.id} key={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Upload name
+              <input
+                maxLength={120}
+                value={r.rename}
+                placeholder="{date}_{original_name}"
+                onChange={(e) => setRoute(i, { rename: e.target.value })}
+              />
+            </label>
+          </div>
+          <label className="row syncRecursive">
+            <input
+              type="checkbox"
+              checked={r.optimize}
+              onChange={(e) => setRoute(i, { optimize: e.target.checked })}
+            />
+            Optimize photos and videos
+          </label>
+        </article>
+      ))}
+    </section>
   );
 }

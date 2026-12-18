@@ -37,6 +37,8 @@ struct Rule {
     branch_extensions: String,
     branch_parent: String,
     branch_label: String,
+    routes: Vec<Route>,
+    pattern: String,
     enabled: bool,
     count: u64,
     last: i64,
@@ -144,7 +146,105 @@ fn branch(r: &Rule, p: &Path) -> bool {
             .split(',')
             .any(|s| s.trim().trim_start_matches('.').eq_ignore_ascii_case(ext))
 }
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Route {
+    label: String,
+    parent: String,
+    extensions: String,
+    contains: String,
+    mime: String,
+    minimum: u64,
+    rename: String,
+    optimize: bool,
+}
+fn branch_index(r: &Rule, p: &Path, size: u64) -> Option<usize> {
+    if branch(r, p) {
+        return Some(0);
+    }
+    let name = p
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let ext = p.extension().unwrap_or_default().to_string_lossy();
+    let mime = mime_guess::from_path(p).first_or_octet_stream().to_string();
+    r.routes
+        .iter()
+        .position(|route| {
+            (route.extensions.trim().is_empty()
+                || route.extensions.split(',').any(|x| {
+                    !x.trim().is_empty()
+                        && x.trim().trim_start_matches('.').eq_ignore_ascii_case(&ext)
+                }))
+                && name.contains(&route.contains.trim().to_lowercase())
+                && mime.starts_with(&route.mime.trim().to_ascii_lowercase())
+                && size >= route.minimum.saturating_mul(1_048_576)
+        })
+        .map(|i| i + 1)
+}
+fn pattern(r: &Rule) -> R<Option<regex::Regex>> {
+    if r.pattern.is_empty() {
+        return Ok(None);
+    }
+    if r.pattern.len() > 256 {
+        return Err("Shorten the filename expression.".into());
+    }
+    regex::RegexBuilder::new(&r.pattern)
+        .size_limit(1_000_000)
+        .build()
+        .map(Some)
+        .map_err(|_| {
+            "Check the filename regular expression. Lookaround and backreferences are unsupported."
+                .into()
+        })
+}
+fn preview_routes(r: &Rule, files: &Scan) -> Val {
+    let mut counts = vec![0usize; r.routes.len() + 1];
+    for (p, _) in files.values() {
+        if let Some(i) = branch_index(r, p, p.metadata().map(|m| m.len()).unwrap_or(0)) {
+            counts[i] += 1
+        }
+    }
+    json!({"count":files.len(),"alternate":counts[0],"routes":counts[1..],"primary":files.len()-counts.iter().sum::<usize>(),
+        "sample":files.values().take(4).map(|(p,_)|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>()})
+}
 fn compile(r: &Rule) -> R<()> {
+    pattern(r)?;
+    if r.routes.len() > 6 {
+        return Err("Use at most six conditional routes.".into());
+    }
+    for route in &r.routes {
+        security::id(&route.parent)?;
+        if route.parent == r.parent
+            || route.label.len() > 256
+            || route.extensions.len() > 256
+            || route.contains.len() > 256
+            || route.mime.len() > 120
+            || (route.extensions.trim().is_empty()
+                && route.contains.trim().is_empty()
+                && route.mime.trim().is_empty()
+                && route.minimum == 0)
+        {
+            return Err(
+                "Each route needs a condition and a different destination from the main route."
+                    .into(),
+            );
+        }
+        if !route.rename.is_empty() {
+            if route.rename.len() > 160
+                || route
+                    .rename
+                    .contains(['/', '\\', ':', '<', '>', '*', '?', '|', '"'])
+                || route.rename.chars().any(char::is_control)
+            {
+                return Err("Check the route filename template.".into());
+            }
+            output_name(&route.rename, "preview.txt", 1)?;
+        }
+    }
+
     if r.modified_days > 3650
         || r.wait_minutes > 10080
         || r.folder_contains.len() > 512
@@ -207,7 +307,15 @@ fn compile(r: &Rule) -> R<()> {
             "alternate",
         ]);
     }
-    let expected = json!({"version":1,"nodes":nodes,"edges":edges});
+    for i in 0..r.routes.len() {
+        let destination = ["route1", "route2", "route3", "route4", "route5", "route6"][i];
+        nodes.push(destination);
+        edges.push([
+            if r.wait_minutes > 0 { "wait" } else { "filter" },
+            destination,
+        ]);
+    }
+    let expected = json!({"version":if r.routes.is_empty(){1}else{2},"nodes":nodes,"edges":edges});
     if r.graph != expected {
         return Err("Invalid delivery sequence. Rebuild the rule in Automations.".into());
     }
@@ -255,6 +363,7 @@ fn scan(r: &Rule) -> R<Scan> {
     if !r.source.is_dir() || r.source.parent().is_none() || !regular(&r.source) {
         return Err("Choose an available local folder, excluding drive roots and links.".into());
     }
+    let regex = pattern(r)?;
     let mut files = HashMap::new();
     for entry in walkdir::WalkDir::new(&r.source)
         .follow_root_links(false)
@@ -274,7 +383,11 @@ fn scan(r: &Rule) -> R<Scan> {
         }
         let p = entry.path();
         let meta = entry.metadata().map_err(err)?;
-        if !selected(r, p, meta.len()) {
+        if !selected(r, p, meta.len())
+            || regex
+                .as_ref()
+                .is_some_and(|re| !re.is_match(&entry.file_name().to_string_lossy()))
+        {
             continue;
         }
         let mtime = queue::stamp(p)?;
@@ -335,6 +448,9 @@ pub async fn workflows(app: AppHandle, uid: String, action: String, input: Val) 
 fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> {
     let s = app.state::<App>();
     s.validate(&uid)?;
+    if action == "history" {
+        return Ok(json!(s.db.rows("SELECT json_object('id',id,'rule',rule,'at',created,'title',summary,'jobs',json(jobs)) FROM workflow_runs WHERE owner=? ORDER BY created DESC LIMIT 200",uid)?));
+    }
     let mut candidate = None;
     if action == "create" || action == "preview" {
         let mut r: Rule = serde_json::from_value(input.clone()).map_err(err)?;
@@ -374,9 +490,7 @@ fn update_rules(app: &AppHandle, uid: &str, action: &str, input: Val) -> R<Val> 
         }
         let matches = scan(&r)?;
         if action == "preview" {
-            return Ok(
-                json!({"count":matches.len(),"alternate":matches.values().filter(|(p,_)|branch(&r,p)).count(),"sample":matches.values().take(4).map(|(p,_)|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>()}),
-            );
+            return Ok(preview_routes(&r, &matches));
         }
         r.id = uuid();
         r.enabled = true;
@@ -512,40 +626,63 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
                 }) {
                     return Err("A file changed while scanning. Retrying.".into());
                 }
-                let (alternate, primary): (Vec<_>, Vec<_>) =
-                    paths.into_iter().partition(|p| branch(r, p));
-                if !primary.is_empty() {
-                    jobs = queue::plan_watch(&s, uid, primary, opts)?;
+                let mut routed = vec![Vec::<PathBuf>::new(); r.routes.len() + 1];
+                let mut primary = vec![];
+                for path in paths {
+                    if let Some(i) = branch_index(r, &path, path.metadata().map_err(err)?.len()) {
+                        routed[i].push(path)
+                    } else {
+                        primary.push(path)
+                    }
                 }
-                let primary_len = jobs.len();
-                if !alternate.is_empty() {
-                    jobs.extend(queue::plan_watch(
-                        &s,
-                        uid,
-                        alternate,
+                let mut next = r.count;
+                let mut add =
+                    |files: Vec<PathBuf>, settings: queue::Options, rename: &str| -> R<()> {
+                        if files.is_empty() {
+                            return Ok(());
+                        }
+                        let mut part = queue::plan_watch(&s, uid, files, settings)?;
+                        for j in part.iter_mut().filter(|j| j.kind == "upload") {
+                            next += 1;
+                            if !rename.is_empty() {
+                                j.name = output_name(rename, &j.name, next)?;
+                            }
+                        }
+                        jobs.extend(part);
+                        Ok(())
+                    };
+                add(primary, opts, &r.rename)?;
+                for (i, files) in routed.into_iter().enumerate() {
+                    if files.is_empty() {
+                        continue;
+                    }
+                    let (parent, rename, optimize) = if i == 0 {
+                        (&r.branch_parent, "", false)
+                    } else {
+                        let route = &r.routes[i - 1];
+                        (&route.parent, route.rename.as_str(), route.optimize)
+                    };
+                    add(
+                        files,
                         queue::Options {
-                            parent: r.branch_parent.clone(),
+                            parent: parent.clone(),
                             group: String::new(),
                             copy: false,
                             access: drive::Access {
                                 role: "private".into(),
                                 emails: vec![],
                             },
-                            media: Val::Null,
+                            media: if optimize {
+                                json!({"enabled":true,"image":"webp","quality":82,"width":1920,"video":true,"strip":true})
+                            } else {
+                                Val::Null
+                            },
                         },
-                    )?);
+                        rename,
+                    )?;
                 }
                 if jobs.iter().filter(|j| j.kind == "upload").count() != ready.len() {
                     return Err("Folder changed. Retrying.".into());
-                }
-                if !r.rename.is_empty() {
-                    for (i, j) in jobs[..primary_len]
-                        .iter_mut()
-                        .filter(|j| j.kind == "upload")
-                        .enumerate()
-                    {
-                        j.name = output_name(&r.rename, &j.name, r.count + i as u64 + 1)?;
-                    }
                 }
                 if r.wait_minutes > 0 {
                     let at = now() + r.wait_minutes.min(10080) as i64 * 60000;
@@ -582,7 +719,13 @@ fn poll(app: &AppHandle, previous: &mut HashMap<String, Scan>) -> R<()> {
             s.validate(uid)?;
             let title = r.title.clone();
             let count = jobs.len();
-            queue::commit(&s, app, jobs, Some((key(uid), json!(all))))?;
+            queue::commit_run(
+                &s,
+                app,
+                jobs,
+                Some((key(uid), json!(all))),
+                Some((&rule.id, &title)),
+            )?;
             let _ =
                 s.db.log(uid, &title, &format!("Automation queued {count} tasks"));
         } else if old
@@ -668,6 +811,35 @@ mod tests {
             output_name("{number}-{original_name}", "name.mp4", 8).unwrap(),
             "008-name.mp4"
         );
+    }
+    #[test]
+    fn ordered_routes_and_bounded_expression() {
+        let mut r = Rule {
+            parent: "root".into(),
+            routes: vec![
+                Route {
+                    extensions: "jpg, png".into(),
+                    parent: "pictures".into(),
+                    ..Default::default()
+                },
+                Route {
+                    mime: "image/".into(),
+                    minimum: 1,
+                    parent: "large".into(),
+                    ..Default::default()
+                },
+            ],
+            graph: json!({"version":2,"nodes":["watch","filter","upload","route1","route2"],"edges":[["watch","filter"],["filter","upload"],["filter","route1"],["filter","route2"]]}),
+            ..Default::default()
+        };
+        assert!(compile(&r).is_ok());
+        assert_eq!(branch_index(&r, Path::new("one.JPG"), 1 << 21), Some(1));
+        assert_eq!(branch_index(&r, Path::new("two.gif"), 1 << 21), Some(2));
+        assert_eq!(branch_index(&r, Path::new("two.gif"), 10), None);
+        r.pattern = "[".into();
+        assert!(compile(&r).is_err());
+        r.pattern = "(?i)^image".into();
+        assert!(pattern(&r).unwrap().unwrap().is_match("Image012.jpg"));
     }
     #[test]
     fn trigger_and_secondary_route() {

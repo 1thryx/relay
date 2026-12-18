@@ -20,6 +20,8 @@ import {
   localDefaults,
   modal,
   requireUser,
+  go,
+  call,
   type Settings as Prefs,
 } from "./store";
 import { bindings, keyName } from "./shortcuts";
@@ -122,6 +124,143 @@ export default function Settings() {
           <h2>{t}</h2>
           {t === "Portable settings" && <Portable />}
           {t === "Navigation" && <Navigation />}
+          {t === "Storage Analysis" && (
+            <>
+              {num(
+                "Large file threshold in MiB",
+                "largeFileMiB",
+                0,
+                1048576,
+                "The Largest view opens with this minimum size. Zero includes all files.",
+              )}
+              {num(
+                "Days without activity",
+                "inactiveDays",
+                1,
+                3650,
+                "Applies to inactive files and old archives. Some views can be unreported.",
+              )}
+              <button onClick={() => go("Storage")}>Analyze storage</button>
+            </>
+          )}{" "}
+          {t === "Folder Sync" && (
+            <>
+              <Row
+                name="New schedule interval"
+                hint="Used when setting up a new pair. Existing schedules keep their interval."
+              >
+                <select
+                  aria-label="Default check interval"
+                  value={p.defaultSyncMinutes}
+                  onChange={(e) =>
+                    pref({ defaultSyncMinutes: Number(e.target.value) })
+                  }
+                >
+                  {[1, 5, 15, 30, 60, 360, 1440].map((n) => (
+                    <option value={n} key={n}>
+                      {n < 60 ? n + " min" : n / 60 + " hr"}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              <button onClick={() => go("Folder Sync")}>
+                Review folder pairs
+              </button>
+            </>
+          )}{" "}
+          {t === "Automations" && (
+            <>
+              {num(
+                "New rule delay in minutes",
+                "defaultWait",
+                0,
+                10080,
+                "Applies to all routes in a new recipe. Existing rules are unchanged.",
+              )}
+              <button onClick={() => go("Automations")}>
+                Manage automations
+              </button>
+            </>
+          )}{" "}
+          {t === "Vault" && (
+            <>
+              <Row
+                name="Lock new vaults after"
+                hint="Restored vaults use five minutes. Existing vaults retain their timer."
+              >
+                <select
+                  aria-label="New vault lock timer"
+                  value={p.vaultTimeout}
+                  onChange={(e) =>
+                    pref({ vaultTimeout: Number(e.target.value) })
+                  }
+                >
+                  {[1, 5, 15, 30, 60].map((n) => (
+                    <option key={n} value={n}>
+                      {n} min
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              <button
+                onClick={() =>
+                  task(
+                    call("vault_action", { action: "lock", input: {} }).then(
+                      () => toast("Vault locked"),
+                    ),
+                  )
+                }
+              >
+                Lock all vaults
+              </button>
+              <button onClick={() => go("Vault")}>Open Vault</button>
+            </>
+          )}{" "}
+          {t === "Search and Indexing" && (
+            <>
+              <Row
+                name="Local folder"
+                hint="Choose text extraction, search by meaning and image recognition separately when indexing. Model data stays on this PC."
+              >
+                <button onClick={() => go("Global Search")}>Open search</button>
+              </Row>
+              <Row
+                name="Forget local index"
+                hint="Clears indexed metadata, extracted text and vectors for all accounts on this PC. Originals stay intact."
+              >
+                <button
+                  onClick={() =>
+                    ask(
+                      "Clear local index?",
+                      "You will need to select the folder again to rebuild the index.",
+                      () => call("local_index", { action: "clear" }),
+                    )
+                  }
+                >
+                  Clear index
+                </button>
+              </Row>
+              <Row
+                name="Saved search filters"
+                hint="Removes saved Global Search filters from this PC."
+              >
+                <button
+                  disabled={!p.savedQueries.length}
+                  onClick={() =>
+                    ask(
+                      "Remove saved filters?",
+                      "This clears your saved filters across accounts.",
+                      async () => {
+                        await pref({ savedQueries: [] });
+                      },
+                    )
+                  }
+                >
+                  Clear saved filters
+                </button>
+              </Row>
+            </>
+          )}{" "}
           {t === "General" && (
             <>
               {toggle(

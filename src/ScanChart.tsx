@@ -1,5 +1,13 @@
+import { useMemo, useState } from "react";
 import type { Scan } from "./GlobalSearch";
-import { type Indexed, hues, category } from "./storageModel";
+import {
+  type Indexed,
+  hues,
+  category,
+  visibleTree,
+  key,
+  folder,
+} from "./storageModel";
 import { bytes, openFile, web, useApp } from "./store";
 type Tile = { f: Indexed; size: number };
 // Balanced binary partition with proportional areas.
@@ -32,21 +40,35 @@ export function tiles(
 }
 export function ScanChart({
   files,
+  folders,
+  value,
   scans,
 }: {
   files: Indexed[];
+  folders: Indexed[];
+  value: (file: Indexed) => number;
   scans: Record<string, Omit<Scan, "files">>;
 }) {
   const { active, accounts } = useApp();
+  const [trail, walk] = useState<Indexed[]>([]),
+    [hierarchy, toggle] = useState(false);
+  const tree = useMemo(
+    () => visibleTree([...files, ...folders]),
+    [files, folders],
+  );
+  const level = trail.length ? key(trail.at(-1)!) : "";
+  const entries = hierarchy
+    ? [...(tree.get(level) ?? [])].sort((a, b) => value(b) - value(a))
+    : files;
   const cells = tiles(
-    files
+    entries
       .slice(0, 18)
-      .map((f) => ({ f, size: Number(f.size ?? f.quotaBytesUsed ?? 0) }))
+      .map((f) => ({ f, size: value(f) }))
       .filter((t) => t.size > 0),
   );
   return (
     <details className="indexPanel">
-      <summary>Largest files map and quota history</summary>
+      <summary>Storage map and quota history</summary>
       {Object.entries(scans).map(([id, r]) => {
         const current = r.usage[0],
           max = Math.max(...r.usage.map((p) => p.used), 1);
@@ -55,7 +77,11 @@ export function ScanChart({
             <p className="intro">
               {accounts.find((a) => a.id === id)?.email} ·{" "}
               {new Date(r.at).toLocaleString()}
-              {r.cached ? " · cached" : ""}
+              {r.cached
+                ? " · cached"
+                : r.incremental
+                  ? " · changes applied"
+                  : ""}
             </p>
             {current ? (
               <>
@@ -88,8 +114,39 @@ export function ScanChart({
       })}
       <p className="intro">
         Google quota can include trash, older versions and other services. The
-        map compares the largest 18 visible files by byte size.
+        map shows up to 18 largest visible{" "}
+        {hierarchy
+          ? "items at this level. Select a folder to explore it."
+          : "files by size."}
       </p>
+      <div className="row flex-wrap mapNav">
+        <button aria-pressed={!hierarchy} onClick={() => toggle(false)}>
+          Largest files
+        </button>
+        <button
+          aria-pressed={hierarchy}
+          onClick={() => {
+            toggle(true);
+            walk([]);
+          }}
+        >
+          Folder map
+        </button>
+        {hierarchy &&
+          trail.map((f, i) => (
+            <button
+              key={key(f)}
+              className="subtle truncate"
+              title={f.name}
+              onClick={() => walk(trail.slice(0, i + 1))}
+            >
+              › {f.name}
+            </button>
+          ))}
+      </div>
+      {hierarchy && !cells.length && (
+        <small>No visible file sizes inside this folder.</small>
+      )}
       {!!cells.length && (
         <div className="fileMap">
           {cells.map(({ f, size, x, y, w, h }) => (
@@ -97,11 +154,13 @@ export function ScanChart({
               key={f.owner + f.id}
               title={f.name + " · " + bytes(size)}
               aria-label={f.name}
-              disabled={f.owner !== active && !f.webViewLink}
+              disabled={!folder(f) && f.owner !== active && !f.webViewLink}
               onClick={() =>
-                f.owner === active
-                  ? openFile(f)
-                  : f.webViewLink && web(f.webViewLink)
+                folder(f)
+                  ? walk([...trail, f])
+                  : f.owner === active
+                    ? openFile(f)
+                    : f.webViewLink && web(f.webViewLink)
               }
               style={{
                 top: y + "%",
@@ -113,6 +172,7 @@ export function ScanChart({
             >
               {w > 8 && h > 10 && (
                 <span className="truncate">
+                  {folder(f) ? "▸ " : ""}
                   {f.name}
                   <br />
                   {bytes(size)}

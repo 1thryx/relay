@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 • Desktop preview
+
+- Added optional Office and PDF text extraction, exact phrase search, offline MiniLM and CLIP similarity queries and reuse of unchanged local entries. Added a menu for managing active-account Drive results.
+- Added incremental refresh of the owned Drive catalog, a folder map, separate name and possible-copy groups and adjustable storage thresholds.
+- Added six ordered conditional routes with per-route destinations, rename and media options, an optional filename regex, keyboard step navigation, a clickable overview and local workflow run history.
+- Added a manual mirror with individual Drive Trash review. Added shared speed limits for uploads and downloads within each sync run. Existing schedules default to unlimited pair speed and have no deletion authority.
+- Added settings for automation delays, storage analysis, search, sync intervals and Vault lock duration. Migrated the profile to SQLite schema 3 with a checked backup for earlier databases.
+- See the [guide](docs/WORKSPACE-07.md) and [verification record](docs/VALIDATION.md) for setup and outstanding work.
+
 ## 0.6.0 • Desktop preview
 
 - Added opt-in recursion, filename and subfolder filters, reviewed conflict resolution and versioned backup for Google Drive. Fixed comparisons failing on excluded items and subfolders.

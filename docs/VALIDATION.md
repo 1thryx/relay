@@ -1,5 +1,38 @@
 # Release checks and limitations
 
+## 0.7.0 Windows desktop preview
+
+This is a desktop milestone for the Rivlea 2.0 project. [Using the new features](WORKSPACE-07.md) covers the defaults, limitations, database changes and rollback. Earlier sections below are historical records.
+
+### Verified with local fixtures
+
+- **Build and checks**. TypeScript and Vite completed. All 40 Node tests passed, including the optional WebDAV, document and model checks. The npm audit returned no known vulnerabilities in its dependency tree. The Rust release suite passed 52 tests. The containment test launches one helper marked ignored for direct execution.
+- **Search**. Generated Office files and a PDF exercised text extraction. A description of a dog chasing toys ranked a puppy description above an unrelated report. CLIP ranked a red circle over a blue circle for the matching phrase. The isolated Python JSON interface returned a normalized 384-element vector for a UTF-8 query. These small fixtures exercise the processing path, without measuring real-world search accuracy. Rust verified reuse, changes, removals, content opt-out, the combined text limit and preservation of the prior index after a failed rebuild.
+- **Database**. Migration tests retained existing transfers, accounts and searchable text. An artificial table-name collision rolled back both the new cursor and vector table. The new schema version is 3. Keep a matching pre-upgrade database when reverting to an older app.
+- **Drive and storage**. The discovery script checked 14 Drive API methods, fields and scopes against revision 20261215 without account credentials. Fixtures covered change merging, account separation, folder totals and distinct treatment of possible duplicates. The [Google change feed](https://developers.google.com/workspace/drive/api/guides/manage-changes) applies to catalog refresh. It does not replace scheduled folder comparisons.
+- **Automations and sync**. Local fixtures exercised ordered routing, bounded regex, graph validation and recipe imports. Tests covered shared speed reservations, separate batches and the exclusion of changed, unowned or shared files from mirror removal. WebDAV tests used two authenticated loopback servers. Vault used disposable local data.
+- **Interface**. All 132 simulated browser cases passed at desktop widths from 760 to 1540 pixels and in 380-pixel floating windows. The tests covered new search actions, photo query controls, conditional route editing, the diagram overview, mirror review, speed limit, storage map and settings. These checks use synthetic state.
+- **Version check**. The optional PowerShell command compared a local build and a private GitHub commit. It rejected invalid executable metadata and a malformed repository argument. It reads version numbers only.
+
+### Windows package and in-place upgrade
+
+The final 0.7.0 build produced NSIS and MSI installers. Both passed the release checks for application version, x64 Windows GUI header, installer checksum, MSI metadata and payload size. The GNU linker reported multiple non-default manifests. Both embedded manifest entries matched the previous build, including the asInvoker execution level. This is an unsigned preview.
+
+The installed application was updated in place after checking for pending work and backing up the executable and database. The running executable matched the built file by SHA-256. The Desktop and Start menu shortcuts resolved to the updated version. About displayed 0.7.0. Quick Share retained private access and the connected account. The new Search and Indexing and Storage Analysis settings opened in the desktop window. SQLite integrity checks passed before and after migration. Accounts, transfers, settings, shelves, existing scan fields, work and the local text index matched the pre-upgrade snapshot. No account files or permissions were changed to exercise the new Drive operations.
+
+### Release boundaries
+
+| Area | Current behavior | Remaining work |
+| --- | --- | --- |
+| Google Drive | Existing OAuth and account switcher, scoped catalog updates, and actions on active-account results | Live change-feed pagination, permission changes, transfers and mirror recovery need isolated test accounts. Limited Drive access can hide names and files. |
+| Search and storage | Manual refresh of visible Drive metadata and one opt-in local index | No semantic indexing of entire cloud libraries or automatic local reindexing. Similarity can miss relevant files. |
+| Automations | Ordered first-match routes, conditions and history | Arbitrary graphs, general replay, additional triggers and a common execution engine for all local and remote actions remain open. |
+| Folder Sync | Scheduled comparison, per-run pacing, backup mode, reviewed conflicts and a manual one-way mirror | Test rates and interruptions on live providers. No automatic deletion, backup retention policy or reliable rename tracking. |
+| Additional providers | Optional rclone bridge for browsing, search and copies | Native sign-in parity, a unified resumable provider queue and real-provider validation remain open. |
+| Vault and media | Local recovery and generated capture data tested | An independent security review and live device, multi-display and codec checks are still needed. |
+| Distribution | Unsigned Windows x64 preview, read-only version comparison | A clean Windows installation test, a publisher certificate, signed updates and licensing infrastructure remain open. A matching version number does not authenticate an installer. |
+| Hosted services | Deferred under the desktop-first scope | Branded, password-protected pages, file requests, analytics and server-enforced download limits require a separately configured service. |
+
 ## 0.6.0 Windows desktop preview
 
 This milestone covers Folder Sync, Automations, Cloud Bridge, Activity, Spotlight and Vault recovery. [Using the new features](WORKSPACE-06.md) describes how to preview them. The sections below this release are historical.

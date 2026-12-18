@@ -1,4 +1,17 @@
+export const emptyRoute = () => ({
+  label: "",
+  parent: "",
+  extensions: "",
+  contains: "",
+  mime: "",
+  minimum: 0,
+  rename: "",
+  optimize: false,
+});
+export type Route = ReturnType<typeof emptyRoute>;
 export type Flow = {
+  routes: Route[];
+  pattern: string;
   title: string;
   source: string;
   daily: string;
@@ -37,17 +50,22 @@ export function stages(d: Flow) {
     ...(d.public ? ["viewer"] : []),
     ...(d.copy ? ["clipboard"] : []),
     ...(d.branchParent ? ["alternate"] : []),
+    ...(d.routes ?? []).map((_, i) => "route" + (i + 1)),
   ];
 }
 export function graph(d: Flow) {
   const nodes = stages(d);
   return {
-    version: 1,
+    version: d.routes?.length ? 2 : 1,
     nodes,
     edges: nodes
       .slice(1)
       .map((n, i) => [
-        n === "alternate" ? (d.waitMinutes ? "wait" : "filter") : nodes[i],
+        n === "alternate" || n.startsWith("route")
+          ? d.waitMinutes
+            ? "wait"
+            : "filter"
+          : nodes[i],
         n,
       ]),
   };
@@ -76,6 +94,15 @@ export function recipe(d: Flow) {
       waitMinutes: d.waitMinutes ?? 0,
       modifiedDays: d.modifiedDays ?? 0,
       folderContains: d.folderContains ?? "",
+      pattern: d.pattern ?? "",
+      routes: (d.routes ?? []).map((r) => ({
+        extensions: r.extensions,
+        contains: r.contains,
+        mime: r.mime,
+        minimum: r.minimum,
+        rename: r.rename,
+        optimize: r.optimize,
+      })),
       title,
       daily,
       minimum,
@@ -104,6 +131,28 @@ export function parseRecipe(json: string, empty: Flow) {
   raw.waitMinutes ??= 0;
   raw.modifiedDays ??= 0;
   raw.folderContains ??= "";
+  raw.pattern ??= "";
+  raw.routes ??= [];
+  if (!Array.isArray(raw.routes) || raw.routes.length > 6)
+    throw Error("Invalid routes.");
+  raw.routes = raw.routes.map((r: unknown) => {
+    if (!r || typeof r !== "object") throw Error("Invalid route.");
+    const input = r as Route;
+    const safe = emptyRoute();
+    for (const k of ["extensions", "contains", "mime", "rename"] as const) {
+      const v = input[k];
+      if (typeof v !== "string" || v.length > 256)
+        throw Error("Invalid route filter.");
+      safe[k] = v;
+    }
+    if (
+      !Number.isSafeInteger(input.minimum) ||
+      input.minimum < 0 ||
+      typeof input.optimize !== "boolean"
+    )
+      throw Error("Invalid routing options.");
+    return { ...safe, minimum: input.minimum, optimize: input.optimize };
+  });
   const safe = JSON.parse(recipe(empty));
   for (const k of Object.keys(safe)) {
     const v = raw[k];

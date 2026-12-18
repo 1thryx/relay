@@ -4,9 +4,19 @@
 
 Rivlea is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Rivlea account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
 
+## Rivlea 0.7.0
+
+Start with the [new desktop guide](docs/WORKSPACE-07.md) for offline document and photo search, conditional workflow routes, a folder map, per-run transfer limits and reviewed mirroring. Use **Global Search → Local folder** to opt in. File contents, paths and model vectors in the local index are outside Vault encryption. See [local tools](docs/DESKTOP.md#local-tools-on-a-new-pc) for installation on another PC.
+
+This preview upgrades the profile database to schema 3. Keep backups private and use a matching database when rolling back. Only the source code belongs in the Git repository. Other devices need separate provider authorization and local tool setup.
+
+## Check another Windows PC
+
+From the project folder run `./scripts/check-update.ps1` to compare the installed version with this checkout. To read the current main branch of your private repository, use `./scripts/check-update.ps1 -Repository OWNER/REPOSITORY` in PowerShell with an authenticated GitHub CLI. Use `-Executable 'E:\Relay\App\relay.exe'` to specify a custom installation. The remote option reads the private repository identity, commit and application metadata. It sends no local files or installed version. It compares version numbers, without downloading or starting an installer. Review the reported source and build with the documented commands. Credentials, local settings, models and user data remain on each PC.
+
 ## Rivlea 0.6.0
 
-See the [desktop guide](docs/WORKSPACE-06.md) for nested folder comparisons, per-file conflict choices, versioned backups, launch rules, transfer delays, Cloud Bridge search and verified batch copies. [Vault](docs/VAULT.md) can restore an encrypted export into a separate local vault. A limited Drive account still sees only the files Google makes available to Rivlea. No schema change is required.
+See the [desktop guide](docs/WORKSPACE-06.md) for nested folder comparisons, per-file conflict choices, versioned backups, launch rules, transfer delays, Cloud Bridge search and verified batch copies. [Vault](docs/VAULT.md) can restore an encrypted export into a separate local vault. A limited Drive account still sees only the files Google makes available to Rivlea. The 0.6.0 update retained schema 2.
 
 ## Rivlea 0.5.1
 

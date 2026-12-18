@@ -401,6 +401,9 @@ pub async fn disconnect(s: &App, uid: &str) -> R<()> {
     s.db.conn()
         .execute("DELETE FROM usage_samples WHERE owner=?", [uid])
         .map_err(err)?;
+    s.db.conn()
+        .execute("DELETE FROM workflow_runs WHERE owner=?", [uid])
+        .map_err(err)?;
     crate::identities::clear(&s.db, uid)
 }
 #[cfg(test)]

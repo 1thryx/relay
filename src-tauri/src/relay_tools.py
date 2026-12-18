@@ -84,7 +84,93 @@ def embedding_tools(models, visual=False):
     return words,picture
 
 
+
+def document_preview(path):
+    """Extract bounded text locally, without running macros or following links."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        from pypdf import PdfReader
+        reader = PdfReader(path, strict=False)
+        if reader.is_encrypted:
+            raise ValueError("Password protected document")
+        parts = []
+        for page in itertools.islice(reader.pages, 32):
+            parts.append((page.extract_text() or "")[:16384])
+            if sum(map(len, parts)) >= 65536:
+                break
+        return "\n".join(parts)[:65536]
+
+    patterns = {".docx":r"word/document\.xml",
+                ".pptx":r"ppt/slides/slide\d+\.xml",
+                ".xlsx":r"xl/(sharedStrings|worksheets/sheet\d+)\.xml"}
+    parts, size = [], 0
+    with zipfile.ZipFile(path) as doc:
+        for info in doc.infolist():
+            if not re.fullmatch(patterns[suffix], info.filename):
+                continue
+            if size + info.file_size > 8 * 1024 * 1024:
+                raise ValueError("Document text too large")
+            size += info.file_size
+            raw = doc.read(info)
+            if b"<!doctype" in raw.lower() or b"\x00" in raw:
+                raise ValueError("Unsupported markup")
+            root = ET.fromstring(raw)
+            parts.extend(node.text for node in root.iter()
+                         if node.tag.split("}")[-1] == "t" and node.text)
+            if sum(map(len, parts)) >= 65536:
+                break
+    return " ".join(parts)[:65536]
+
+
+def search_worker(req):
+    import base64
+    from functools import lru_cache
+    @lru_cache(maxsize=2)
+    def model(kind):
+        return embedding_tools(Path(req["models"]), kind == "image")
+
+    def encode(v):
+        return base64.b64encode(v.astype("<f4").tobytes()).decode("ascii")
+
+    if "query" in req:
+        words, _ = model(req["kind"])
+        return {"vector":encode(words(req["query"]))}
+    rows = []
+    for f in req["entries"]:
+        path = Path(f["path"])
+        result = {}
+        text = f.get("excerpt", "")
+        if f["document"]:
+            try:
+                text = document_preview(path).replace("\x00", "")
+                result["body"] = text
+                if not text.strip():
+                    result["skipped"] = True
+            except Exception:
+                result["skipped"] = True
+        kind = f.get("kind")
+        if kind:
+            words, picture = model(kind)
+            try:
+                if kind == "image":
+                    from PIL import Image
+                    with Image.open(path) as im:
+                        if im.width * im.height > 32000000:
+                            raise ValueError("Large image")
+                    result["vector"] = encode(picture(path))
+                else:
+                    label = path.stem.replace("_", " ").replace("-", " ")
+                    result["vector"] = encode(words(label + " " + text[:4096]))
+            except Exception:
+                result["skipped"] = True
+        rows.append(result)
+    return {"results":rows}
+
 def process(request):
+    if request.get("op") == "index":
+        return search_worker(request)
     op = request["op"]
     opts = request["options"]
     files = [Path(p) for p in request["files"]]

@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, category } from "../src/storageModel.ts";
+import {
+  analyze,
+  category,
+  visibleTree,
+  relatedFiles,
+} from "../src/storageModel.ts";
 const when = Date.parse("2026-05-15T00:00Z");
 function file(id, props = {}) {
   return {
@@ -82,4 +87,25 @@ test("category totals classify media and archives, and fall back to quota bytes"
   assert.equal(category(file("a", { mimeType: "application/zip" })), 4);
   assert.equal(category(file("b", { mimeType: "video/mp4" })), 1);
   assert.equal(analyze([docs], when).total, 512);
+});
+
+test("related names stay separate from verified copy totals and maps isolate accounts", () => {
+  const a = file("1", { name: "New_Plan FINAL.png", parents: ["root"] }),
+    b = file("2", {
+      name: "New Plan (2).png",
+      parents: ["root"],
+      owner: "studio",
+    });
+  const rows = [a, b];
+  assert.equal(relatedFiles(rows, true).length, 1);
+  assert.equal(analyze(rows).recover, 0);
+  assert.equal(relatedFiles([a, { ...b, size: "2048" }], true).length, 0);
+  assert.equal(relatedFiles([a, { ...b, size: "2048" }], false).length, 1);
+  const tree = visibleTree([
+    ...rows,
+    folder("root"),
+    folder("root", null, "studio"),
+  ]);
+  assert.deepEqual(tree.get("studio/root"), [b]);
+  assert.deepEqual(tree.get("main/root"), [a]);
 });

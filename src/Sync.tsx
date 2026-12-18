@@ -32,6 +32,7 @@ type Diff = {
     choices: string[];
     newFolder: boolean;
     missingFolder: boolean;
+    mirror?: { id: string };
     target?: string;
   }[];
 };
@@ -42,7 +43,9 @@ type Pair = {
   include: string;
   exclude: string;
   maximum: number;
+  bandwidth?: number;
   recursive: boolean;
+  propagate?: boolean;
   omit: string;
   contains: string;
 };
@@ -59,13 +62,15 @@ type Schedule = {
 const interval = (m: number) =>
   m < 60 ? m + " min" : m === 1440 ? "24 hours" : m / 60 + " hr";
 const directionLabel = (mode: string) =>
-  mode === "backup"
-    ? "Versioned backup"
-    : mode === "upload"
-      ? "Upload only"
-      : mode === "download"
-        ? "Download only"
-        : "Both ways";
+  mode === "mirror"
+    ? "Reviewed mirror"
+    : mode === "backup"
+      ? "Versioned backup"
+      : mode === "upload"
+        ? "Upload only"
+        : mode === "download"
+          ? "Download only"
+          : "Both ways";
 const control = <T,>(
   uid: string,
   action: string,
@@ -96,7 +101,9 @@ export default function Sync() {
     [include, only] = useState(""),
     [exclude, skip] = useState(""),
     [maximum, cap] = useState(0),
-    [minutes, every] = useState(15),
+    [bandwidth, throttle] = useState(0),
+    [minutes, every] = useState(get().settings.defaultSyncMinutes),
+    [propagate, allowTrash] = useState(false),
     [reviewing, inspect] = useState("");
   const pair = {
     source,
@@ -105,7 +112,9 @@ export default function Sync() {
     include,
     exclude,
     maximum,
+    bandwidth,
     recursive,
+    propagate: mode === "mirror" && propagate,
     omit,
     contains,
   };
@@ -156,16 +165,22 @@ export default function Sync() {
     const p = await control<Pair>(active, "review", id);
     folder(p.source);
     direction(p.mode);
+    allowTrash(false);
     dest(p.parent);
     only(p.include);
     skip(p.exclude);
     cap(p.maximum);
+    throttle(p.bandwidth ?? 0);
     deep(p.recursive);
     excludeDirs(p.omit);
     pattern(p.contains);
     inspect(id);
     show(undefined);
-    await compare(undefined, p);
+    await compare(undefined, {
+      ...p,
+      bandwidth: p.bandwidth ?? 0,
+      propagate: false,
+    });
   }
   async function schedule() {
     if (!diff) return;
@@ -314,6 +329,7 @@ export default function Sync() {
                   const [p] = await call<string[]>("pick", { kind: "folder" });
                   if (p) {
                     folder(p);
+                    allowTrash(false);
                     inspect("");
                     show(undefined);
                   }
@@ -336,6 +352,7 @@ export default function Sync() {
               value={parent}
               onChange={(e) => {
                 dest(e.target.value);
+                allowTrash(false);
                 show(undefined);
               }}
             >
@@ -363,6 +380,7 @@ export default function Sync() {
             disabled={busy}
             onChange={(e) => {
               direction(e.target.value);
+              allowTrash(false);
               show(undefined);
             }}
           >
@@ -370,6 +388,7 @@ export default function Sync() {
             <option value="upload">Upload missing files</option>
             <option value="download">Download missing files</option>
             <option value="backup">Back up changed versions</option>
+            <option value="mirror">Mirror local files to Drive · manual</option>
           </select>
           <button
             className="primary"
@@ -389,6 +408,31 @@ export default function Sync() {
           />
           Include subfolders
         </label>
+        {mode === "mirror" && (
+          <div className="stack">
+            <small>
+              Choose a dedicated pinned folder. Uploads and revisions use local
+              files. After copying, compare again and save matches to establish
+              the baseline. Mirroring never runs automatically.
+            </small>
+            <label className="row syncRecursive">
+              <input
+                type="checkbox"
+                disabled={busy || parent === "root"}
+                checked={propagate}
+                onChange={(e) => allowTrash(e.target.checked)}
+              />
+              Review local deletions for Drive Trash
+            </label>
+            {propagate && (
+              <small>
+                Only previously matched, unchanged private files are eligible.
+                Each requires confirmation and a fresh preview. Folders and new
+                Drive files are protected.
+              </small>
+            )}
+          </div>
+        )}
         {mode === "backup" && (
           <small>
             Each distinct version gets a checksum in its Drive filename. No old
@@ -396,7 +440,7 @@ export default function Sync() {
           </small>
         )}
         <details>
-          <summary>File and folder filters</summary>
+          <summary>Filters and transfer speed</summary>
           <div className="pairFilters">
             <label>
               Filename contains
@@ -456,7 +500,33 @@ export default function Sync() {
                 }
               />
             </label>
+            <label>
+              Speed limit · KiB/s
+              <input
+                type="number"
+                value={bandwidth}
+                disabled={busy}
+                min={0}
+                max={1000000}
+                onChange={(e) =>
+                  throttle(
+                    Math.max(
+                      0,
+                      Math.min(
+                        1000000,
+                        Math.floor(Number(e.target.value) || 0),
+                      ),
+                    ),
+                  )
+                }
+              />
+            </label>
           </div>
+          <small>
+            {bandwidth > 0 && bandwidth < 64
+              ? "Enter at least 64 KiB/s, or zero to remove this limit."
+              : "Use 0 for no pair limit. Uploads and downloads in this sync run share the limit. Global upload limits still apply."}
+          </small>
         </details>
         <small>
           Pin a Drive folder to use it here. Choose a dedicated folder without
@@ -511,7 +581,14 @@ export default function Sync() {
                 : "Save matches"}
             </button>
           </div>
-          {blocked && (
+          {blocked && mode === "mirror" && (
+            <p className="intro">
+              Choose Use local to replace the existing Drive revision. For
+              missing files, select Restore on Drive or review a separate Trash
+              action. Unresolved changes are skipped.
+            </p>
+          )}
+          {blocked && mode !== "mirror" && (
             <div className="well stack pairSchedule">
               <b>
                 {selected
@@ -532,7 +609,7 @@ export default function Sync() {
               )}
             </div>
           )}
-          {!blocked && !reviewing && (
+          {mode !== "mirror" && !blocked && !reviewing && (
             <div className="well stack pairSchedule">
               <b>Automatic copies</b>
               <small>
@@ -614,6 +691,39 @@ export default function Sync() {
                     ? "Create folder"
                     : r.action}
                 </span>
+                {r.mirror && (
+                  <button
+                    disabled={busy || selected > 0}
+                    onClick={() =>
+                      ask(
+                        "Move one file to Drive Trash?",
+                        r.name +
+                          " in " +
+                          label(parent) +
+                          " on " +
+                          account?.email +
+                          " previously matched your local file. This moves the Drive copy to Trash. Other files stay untouched.",
+                        async () => {
+                          if (get().active !== active)
+                            throw Error("Account changed.");
+                          await call("reconcile", {
+                            pair,
+                            uid: active,
+                            preview: diff.digest,
+                            mirrorTrash: r.mirror!.id,
+                          });
+                          show(undefined);
+                          allowTrash(false);
+                          toast(
+                            "Moved one file to Drive Trash. Preview again to continue.",
+                          );
+                        },
+                      )
+                    }
+                  >
+                    Move to Trash…
+                  </button>
+                )}
                 {!!r.choices?.length && (
                   <select
                     disabled={busy}

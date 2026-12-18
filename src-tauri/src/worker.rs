@@ -4,6 +4,9 @@ use crate::*;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use windows_sys::Win32::System::JobObjects::*;
 pub fn contain(child: &tokio::process::Child) -> R<OwnedHandle> {
+    limited(child, 0)
+}
+pub fn limited(child: &tokio::process::Child, bytes: usize) -> R<OwnedHandle> {
     unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
         if job.is_null() {
@@ -12,6 +15,10 @@ pub fn contain(child: &tokio::process::Child) -> R<OwnedHandle> {
         let handle = OwnedHandle::from_raw_handle(job);
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if bytes != 0 {
+            info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+            info.ProcessMemoryLimit = bytes;
+        }
         if SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,

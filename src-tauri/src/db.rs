@@ -18,10 +18,10 @@ impl Db {
         let version: i32 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if !(0..=2).contains(&version) {
+        if !(0..=3).contains(&version) {
             return Err("This database needs a newer version of Rivlea.".into());
         }
-        if version == 1 {
+        if version == 1 || version == 2 {
             let dest = dir.join(format!("before-workspace-{}.sqlite", crate::uuid()));
             c.execute(
                 "VACUUM INTO ?1",
@@ -45,6 +45,10 @@ impl Db {
         }
         if version < 2 {
             c.execute_batch(include_str!("../migrations/002_workspace.sql"))
+                .map_err(err)?;
+        }
+        if version < 3 {
+            c.execute_batch(include_str!("../migrations/003_discovery.sql"))
                 .map_err(err)?;
         }
         c.execute("UPDATE work SET state='Interrupted',error='Rivlea exited before completion. Review outputs before trying again.',updated=? WHERE state IN ('Queued','Running')",[now()]).map_err(err)?;

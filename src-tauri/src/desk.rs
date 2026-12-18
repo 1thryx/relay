@@ -9,7 +9,7 @@ fn file_info(path: &Path) -> Val {
 pub fn valid(path: &Path) -> bool {
     path.is_absolute() && automation::regular(path) && !auth::client_file(path)
 }
-fn interpreter(s: &App) -> PathBuf {
+pub(crate) fn interpreter(s: &App) -> PathBuf {
     s.dir.join("tools/Scripts/python.exe")
 }
 

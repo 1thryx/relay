@@ -24,7 +24,152 @@ fn cached(s: &App, owner: &str) -> R<Option<Val>> {
     })
     .transpose()
 }
+
+const META:&str="id,name,size,quotaBytesUsed,md5Checksum,mimeType,parents,webViewLink,modifiedTime,viewedByMeTime,shared,createdTime,starred,ownedByMe,trashed";
+
+fn merge_page(files: &mut HashMap<String, Val>, owner: &str, page: &Val) -> R<usize> {
+    let changes = page["changes"]
+        .as_array()
+        .ok_or("Incomplete change list.")?;
+    for change in changes {
+        if change["changeType"] == "drive" {
+            continue;
+        }
+        let id = change["fileId"].as_str().ok_or("Missing changed file.")?;
+        let v = &change["file"];
+        if change["removed"] == true || v["trashed"] == true || v["ownedByMe"] == false {
+            files.remove(id);
+        } else if v["id"] == id && v["ownedByMe"] == true && v["name"].is_string() {
+            let mut file = v.clone();
+            file["owner"] = json!(owner);
+            files.insert(id.into(), file);
+        } else {
+            return Err("Incomplete Drive change. Refresh the full scan.".into());
+        }
+    }
+    Ok(changes.len())
+}
+fn store_scan(
+    s: &App,
+    uid: &str,
+    owner: &str,
+    files: Vec<Val>,
+    partial: bool,
+    cursor: &str,
+    changed: Option<usize>,
+) -> R<Val> {
+    authorized(s, uid, owner)?;
+    let at = now();
+    let payload = serde_json::to_string(&files).map_err(err)?;
+    let n=s.db.conn().execute("INSERT OR REPLACE INTO scans(owner,at,partial,files,cursor) SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM accounts WHERE id=?1)",params![owner,at,partial,payload,if partial{""}else{cursor}]).map_err(err)?;
+    if n != 1 {
+        return Err("Reconnect the source account.".into());
+    }
+    Ok(
+        json!({"files":files,"at":at,"partial":partial,"cached":false,"incremental":changed.is_some(),"changed":changed}),
+    )
+}
+async fn incremental(
+    app: &AppHandle,
+    s: &App,
+    uid: &str,
+    owner: &str,
+    mut cursor: String,
+) -> R<Option<Val>> {
+    let Some(cache) = cached(s, owner)? else {
+        return Ok(None);
+    };
+    if cache["partial"] == true {
+        return Ok(None);
+    }
+    let mut files = HashMap::new();
+    for f in cache["files"].as_array().ok_or("Invalid Drive cache.")? {
+        let id = f["id"].as_str().ok_or("Invalid cache entry.")?;
+        files.insert(id.to_string(), f.clone());
+    }
+    let fields =
+        format!("nextPageToken,newStartPageToken,changes(fileId,removed,changeType,file({META}))");
+    let mut count = 0;
+    let mut tokens = HashSet::new();
+    while tokens.len() < 100 && tokens.insert(cursor.clone()) {
+        authorized(s, uid, owner)?;
+        let mut tries = 0;
+        let page = loop {
+            let r = s
+                .http
+                .get(format!("{}/changes", drive::API))
+                .bearer_auth(auth::token(s, owner).await?)
+                .query(&[
+                    ("pageToken", cursor.as_str()),
+                    ("spaces", "drive"),
+                    ("fields", fields.as_str()),
+                    ("pageSize", "500"),
+                    ("includeRemoved", "true"),
+                ]);
+            let response = r.send().await.map_err(drive::network)?;
+            if matches!(response.status().as_u16(), 400 | 404 | 410) {
+                return Ok(None);
+            }
+            match drive::check(response).await {
+                Ok(r) => break r.json::<Val>().await.map_err(drive::network)?,
+                Err(e) if e.starts_with("Temporary") && tries < 3 => {
+                    tokio::time::sleep(Duration::from_secs(1 << tries)).await;
+                    tries += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let Ok(n) = merge_page(&mut files, owner, &page) else {
+            return Ok(None);
+        };
+        count += n;
+        if files.len() > 20000 {
+            return Ok(None);
+        }
+        let _ = app.emit("scanning", json!({"owner":owner,"count":files.len()}));
+        if let Some(next) = page["nextPageToken"].as_str().filter(|v| !v.is_empty()) {
+            cursor = next.into();
+            continue;
+        }
+        let Some(token) = page["newStartPageToken"].as_str().filter(|v| !v.is_empty()) else {
+            return Ok(None);
+        };
+        let mut ordered = files.into_values().collect::<Vec<_>>();
+        ordered.sort_by(|a, b| b["modifiedTime"].as_str().cmp(&a["modifiedTime"].as_str()));
+        return store_scan(s, uid, owner, ordered, false, token, Some(count)).map(Some);
+    }
+    Ok(None)
+}
+
 async fn scan(app: &AppHandle, s: &App, uid: &str, owner: &str) -> R<Val> {
+    let _active = s.scanning.lock().await;
+    authorized(s, uid, owner)?;
+    let last: Option<String> =
+        s.db.conn()
+            .query_row(
+                "SELECT cursor FROM scans WHERE owner=? AND partial=0 AND cursor!=''",
+                [owner],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+    if let Some(token) = last {
+        if let Some(report) = incremental(app, s, uid, owner, token).await? {
+            return Ok(report);
+        }
+    }
+    // Take a cursor before the full scan so changes during pagination replay on the next refresh.
+    let start = drive::api(
+        s.http
+            .get(format!("{}/changes/startPageToken", drive::API))
+            .bearer_auth(auth::token(s, owner).await?),
+    )
+    .await
+    .ok();
+    let token = start
+        .as_ref()
+        .and_then(|v| v["startPageToken"].as_str())
+        .unwrap_or("");
     let mut files = Vec::new();
     let mut cursor = String::new();
     let mut partial = false;
@@ -71,11 +216,7 @@ async fn scan(app: &AppHandle, s: &App, uid: &str, owner: &str) -> R<Val> {
         }
         cursor = next.into();
     }
-    authorized(s, uid, owner)?;
-    let at = now();
-    let payload = serde_json::to_string(&files).map_err(err)?;
-    s.db.conn().execute("INSERT OR REPLACE INTO scans SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM accounts WHERE id=?1)",params![owner,at,partial,payload]).map_err(err)?;
-    Ok(json!({"files":files,"at":at,"partial":partial,"cached":false}))
+    store_scan(s, uid, owner, files, partial, token, None)
 }
 #[tauri::command]
 pub async fn catalog(
@@ -138,7 +279,7 @@ fn text_file(p: &Path) -> bool {
         )
     )
 }
-fn index_text(p: &Path) -> R<String> {
+pub(crate) fn index_text(p: &Path) -> R<String> {
     let mut data = String::new();
     if text_file(p) && p.metadata().map_err(err)?.len() <= 256 * 1024 {
         if std::fs::File::open(p)
@@ -152,69 +293,6 @@ fn index_text(p: &Path) -> R<String> {
     }
     Ok(data)
 }
-async fn index(s: &App, root: PathBuf, content: bool) -> R<Val> {
-    if !s.allowed.lock().unwrap().contains(&root)
-        || !root.is_dir()
-        || root.parent().is_none()
-        || !automation::regular(&root)
-        || root.to_string_lossy().starts_with(r"\\")
-    {
-        return Err("Choose a local folder using Browse.".into());
-    }
-    let real = root.canonicalize().map_err(err)?;
-    let profile = s.dir.canonicalize().map_err(err)?;
-    if profile.starts_with(&real) || real.starts_with(&profile) {
-        return Err("Choose a dedicated folder outside Rivlea's data directory.".into());
-    }
-    let files = tokio::task::spawn_blocking(move || automation::discover(root))
-        .await
-        .map_err(err)??;
-    let mut rows = Vec::new();
-    let mut total = 0;
-    for p in files {
-        if !desk::valid(&p) || !p.is_file() || !p.canonicalize().is_ok_and(|v| v.starts_with(&real))
-        {
-            continue;
-        }
-        let m = p.metadata().map_err(err)?;
-        let id = uuid();
-        let entry = json!({"id":id,"name":p.file_name().unwrap_or_default().to_string_lossy(),"size":m.len().to_string(),"owner":"local","path":p,"mimeType":mime_guess::from_path(&p).first_or_octet_stream().to_string(),"modifiedTime":chrono::DateTime::<chrono::Utc>::from(m.modified().map_err(err)?).to_rfc3339(),"createdTime":m.created().ok().map(|t|chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())});
-        let text = if content {
-            tokio::task::spawn_blocking(move || index_text(&p))
-                .await
-                .map_err(err)??
-        } else {
-            String::new()
-        };
-        total += text.len();
-        if total > 32 * 1024 * 1024 {
-            return Err(
-                "Choose a smaller folder or index file names only. Text limit is 32 MiB.".into(),
-            );
-        }
-        rows.push((id, entry.to_string(), text));
-        if rows.len() % 50 == 0 {
-            tokio::task::yield_now().await
-        }
-    }
-    let mut db = s.db.conn();
-    let tx = db.transaction().map_err(err)?;
-    tx.execute("DELETE FROM local_index", []).map_err(err)?;
-    for (id, meta, text) in &rows {
-        tx.execute(
-            "INSERT INTO local_index(id,meta,body) VALUES(?,?,?)",
-            params![id, meta, text],
-        )
-        .map_err(err)?;
-    }
-    tx.execute(
-        "INSERT OR REPLACE INTO settings VALUES('localIndex',?)",
-        [json!({"at":now(),"content":content,"count":rows.len()}).to_string()],
-    )
-    .map_err(err)?;
-    tx.commit().map_err(err)?;
-    Ok(json!({"count":rows.len()}))
-}
 #[tauri::command]
 pub async fn local_index(
     app: AppHandle,
@@ -222,6 +300,8 @@ pub async fn local_index(
     action: String,
     path: Option<PathBuf>,
     content: Option<bool>,
+    semantic: Option<bool>,
+    visual: Option<bool>,
     value: Option<String>,
 ) -> R<Val> {
     let value = value.unwrap_or_default();
@@ -233,16 +313,33 @@ pub async fn local_index(
                 "Index",
                 "Local folder",
                 0,
-                index(
+                discovery::index(
                     &s,
                     path.ok_or("Pick a folder first.")?,
                     content.unwrap_or(false),
+                    semantic.unwrap_or(false),
+                    visual.unwrap_or(false),
                 ),
             )
             .await
         }
+        "meaning" | "image" => {
+            tasks::run(
+                &app,
+                &s,
+                "Index",
+                "Local similarity search",
+                0,
+                discovery::search(&s, &action, &value),
+            )
+            .await
+        }
         "clear" => {
-            s.db.conn().execute_batch("BEGIN IMMEDIATE; DELETE FROM local_index; DELETE FROM settings WHERE key='localIndex'; COMMIT;").map_err(err)?;
+            let _guard = s
+                .indexing
+                .try_lock()
+                .map_err(|_| "Cancel the running index before clearing it.")?;
+            s.db.conn().execute_batch("BEGIN IMMEDIATE; DELETE FROM local_vectors; DELETE FROM local_index; DELETE FROM settings WHERE key='localIndex'; COMMIT;").map_err(err)?;
             Ok(Val::Null)
         }
         "list" => {
@@ -281,6 +378,19 @@ pub async fn local_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn update_feed_handles_deletions_and_ownership() {
+        let mut rows = HashMap::from([
+            ("a".into(), json!({})),
+            ("b".into(), json!({})),
+            ("c".into(), json!({})),
+        ]);
+        let data = json!({"changes":[{"fileId":"a","removed":true},{"fileId":"b","file":{"trashed":true}},{"fileId":"c","file":{"ownedByMe":false}},{"fileId":"d","file":{"name":"renamed","id":"d","ownedByMe":true}}]});
+        assert_eq!(merge_page(&mut rows, "owner", &data).unwrap(), 4);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows["d"]["owner"], "owner");
+        assert!(merge_page(&mut rows, "owner", &json!({"changes":[{"fileId":"d"}]})).is_err());
+    }
     #[test]
     fn phrases() {
         let root = std::env::temp_dir().join(uuid());

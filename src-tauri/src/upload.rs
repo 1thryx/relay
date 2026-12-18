@@ -97,10 +97,15 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job, parent: &str) -> R<()> {
         .unwrap_or(0)
         .min(1000000)
         * 1024;
-    let chunk = if limit == 0 {
+    let sync = j.sync_kib.saturating_mul(1024);
+    let chunk_limit = match (sync, limit) {
+        (0, v) | (v, 0) => v,
+        _ => sync.min(limit),
+    };
+    let chunk = if chunk_limit == 0 {
         4 * 1024 * 1024
     } else {
-        (limit / 262144).clamp(1, 16) as usize * 262144
+        (chunk_limit / 262144).clamp(1, 16) as usize * 262144
     };
     let mut rate = Rate::new(j);
     j.status(s, a, "Uploading")?;
@@ -124,6 +129,7 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job, parent: &str) -> R<()> {
                 .map_err(err)?;
             let mut data = vec![0; n];
             f.read_exact(&mut data).await.map_err(err)?;
+            let slot = j.next_sync_slot(s, n);
             if limit > 0 {
                 let when = {
                     let mut gate = s.gate.lock().await;
@@ -131,7 +137,9 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job, parent: &str) -> R<()> {
                         + Duration::from_secs_f64(n as f64 / limit as f64);
                     *gate
                 };
-                sleep(when.saturating_duration_since(Instant::now())).await
+                sleep(when.max(slot).saturating_duration_since(Instant::now())).await
+            } else if j.sync_kib > 0 {
+                tokio::time::sleep_until(slot).await
             }
             r = r
                 .header(CONTENT_TYPE, &mime)

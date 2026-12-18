@@ -6,6 +6,9 @@ const ranges = {
   sidebar: [190, 310],
   thumbnail: [115, 240],
   workers: [1, 4],
+  inactiveDays: [1, 3650],
+  largeFileMiB: [0, 1048576],
+  defaultWait: [0, 10080],
   uploads: [1, 8],
   downloads: [1, 8],
   retry: [0, 8],
@@ -25,6 +28,14 @@ function checked(raw: Record<string, unknown>) {
     if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max)
       throw Error("Invalid " + k);
     data[k] = n;
+  }
+  for (const [k, choices] of Object.entries({
+    defaultSyncMinutes: [1, 5, 15, 30, 60, 360, 1440],
+    vaultTimeout: [1, 5, 15, 30, 60],
+  })) {
+    if (raw[k] === undefined) continue;
+    if (!choices.includes(raw[k] as number)) throw Error("Invalid " + k);
+    data[k] = raw[k];
   }
   for (const [k, values] of Object.entries(enums)) {
     if (raw[k] === undefined) continue;

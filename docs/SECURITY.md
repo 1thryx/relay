@@ -35,3 +35,13 @@ The format and key derivation belong to rclone. Its standard format uses scrypt 
 ## Release status
 
 This is an unsigned development build. No automatic updater runs. Verify a trusted release checksum before manual installation. The project has no independent security audit or commercial distribution approval. Back up data and test recoverability before using it for sensitive work.
+
+## Local discovery and workflow history
+
+The Windows profile has a single local index across Google accounts. Full text and model indexing are opt-in. The search database contains paths and metadata, plus extracted text and embeddings if selected. Treat these as readable, sensitive data. Disconnecting a Google account removes its cached scan and run history. It leaves the local index intact. Clear the local index separately. SQLite backups, external backups and system caches can retain earlier values.
+
+Only select trusted local inputs. Office and PDF processing runs through the optional worker with bounded batches, a process memory limit and a timeout. This limits resource use. It cannot make an untrusted document safe to parse. Similarity models work locally after installation. Downloading models and using cloud features require network access.
+
+Schema 3 stores a per-account Drive change cursor, model vectors and queued workflow run references. Keep the entire profile out of shared repositories, including automatic pre-upgrade snapshots. Recipe exports strip access and destination bindings. Inspect filenames, labels, filters and other text before sharing a recipe.
+
+Manual mirrors require a separate confirmation and new verification of each proposed move to Drive Trash. Concurrent remote edits can race a final request. Keep independent backups. No schedule can mirror deletions. The application does not automatically empty Trash.

@@ -83,3 +83,33 @@ test("launch recipes and delays survive a safe round trip", () => {
     delete old[k];
   assert.equal(parseRecipe(JSON.stringify(old), rule).waitMinutes, 0);
 });
+
+test("versioned branches share a wait and never import permissions or destinations", () => {
+  const r = {
+    ...rule,
+    waitMinutes: 30,
+    routes: [
+      {
+        parent: "private-123",
+        label: "hidden-label",
+        minimum: 1,
+        extensions: "jpg",
+        mime: "",
+        contains: "",
+        rename: "report",
+        optimize: true,
+        public: true,
+      },
+    ],
+  };
+  assert.equal(graph(r).version, 2);
+  assert.deepEqual(graph(r).edges.at(-1), ["wait", "route1"]);
+  const data = recipe(r);
+  assert.doesNotMatch(data, /private-123|hidden-label|public/);
+  const parsed = parseRecipe(data, rule);
+  assert.equal(parsed.routes[0].parent, "");
+  assert.equal(parsed.routes[0].optimize, true);
+  assert.throws(() =>
+    parseRecipe(recipe({ ...r, routes: Array(7).fill(r.routes[0]) }), rule),
+  );
+});

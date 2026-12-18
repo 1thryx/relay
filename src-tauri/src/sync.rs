@@ -18,7 +18,11 @@ pub struct Pair {
     #[serde(default)]
     maximum: u64,
     #[serde(default)]
+    bandwidth: u64,
+    #[serde(default)]
     recursive: bool,
+    #[serde(default)]
+    propagate: bool,
     #[serde(default)]
     omit: String,
     #[serde(default)]
@@ -39,7 +43,7 @@ fn decision(
         },
         (Some(_), None) | (None, Some(_)) if prior.is_some() => "Possible deletion",
         (Some(_), None) if mode != "download" => "Upload",
-        (None, Some(_)) if mode != "upload" => "Download",
+        (None, Some(_)) if mode != "upload" && mode != "mirror" => "Download",
         _ => "Skipped",
     }
 }
@@ -397,7 +401,7 @@ fn choices(
         if l.is_some() && p.mode != "download" && (size > 0 || r.is_none()) {
             out.push("local")
         }
-        if r.is_some() && p.mode != "upload" {
+        if r.is_some() && p.mode != "upload" && p.mode != "mirror" {
             out.push("drive");
             if l.is_some() {
                 out.push("both")
@@ -430,8 +434,17 @@ async fn plan(
         return Err("Shorten the folder or filename filters.".into());
     }
     security::id(&p.parent)?;
-    if !matches!(&*p.mode, "upload" | "download" | "both" | "backup") {
+    if !matches!(
+        &*p.mode,
+        "upload" | "download" | "both" | "backup" | "mirror"
+    ) {
         return Err("Invalid sync direction.".into());
+    }
+    if p.bandwidth != 0 && !(64..=1_000_000).contains(&p.bandwidth) {
+        return Err("Set the sync speed to 0 or between 64 and 1,000,000 KiB/s.".into());
+    }
+    if p.mode == "mirror" && (scheduled || p.parent == "root") {
+        return Err("Choose a dedicated pinned folder for manual mirroring.".into());
     }
     if p.mode == "backup" && !picks.is_empty() {
         return Err("Select conflicts in a standard sync pair.".into());
@@ -520,6 +533,15 @@ async fn plan(
                     op = "Skipped"
                 }
             }
+            let mirror = if p.mode == "mirror"
+                && p.propagate
+                && op == "Possible deletion"
+                && l.is_none()
+            {
+                f.filter(|v|mirror_candidate(v,base[&k].as_str())).map(|v|json!({"id":v["id"],"parent":level.remote,"modified":v["modifiedTime"],"checksum":r}))
+            } else {
+                None
+            };
             let options = choices(
                 op,
                 p,
@@ -529,6 +551,7 @@ async fn plan(
             );
             manifest.push(json!([
                 relative,
+                mirror,
                 l,
                 r,
                 id,
@@ -553,6 +576,7 @@ async fn plan(
                     j.parent = level.remote.clone().unwrap_or_default();
                     j.depends = level.depends.clone();
                     j.path = path.clone();
+                    j.sync_kib = p.bandwidth;
                     j.sync_guard = Some(Guard {
                         root: p.source.clone(),
                         canonical: canonical.clone(),
@@ -603,7 +627,7 @@ async fn plan(
                 }
                 jobs.push(j)
             }
-            rows.push(json!({"name":relative,"action":op,"choices":options,"target":if op=="Backup"{Some(dest)}else{None},"missingFolder":op=="Folder"&&id.is_none(),"newFolder":false}));
+            rows.push(json!({"name":relative,"mirror":mirror,"action":op,"choices":options,"target":if op=="Backup"{Some(dest)}else{None},"missingFolder":op=="Folder"&&id.is_none(),"newFolder":false}));
         }
     }
     // Do not create a folder just for exclusions or unresolved deletions.
@@ -630,6 +654,69 @@ async fn plan(
     ))
 }
 
+fn mirror_candidate(file: &Val, prior: Option<&str>) -> bool {
+    prior.is_some_and(|old| old.len() == 32 && file["md5Checksum"] == old)
+        && file["ownedByMe"] == true
+        && file["shared"] == false
+        && file["trashed"] == false
+        && file["mimeType"] != drive::FOLDER
+}
+async fn mirror_one(s: &App, uid: &str, p: &Pair, preview: &str, id: &str) -> R<Val> {
+    if p.mode != "mirror" || !p.propagate || p.parent == "root" {
+        return Err("Enable reviewed deletions for a dedicated mirror first.".into());
+    }
+    let (report, _, _, _) = compare(s, uid, p, false).await?;
+    if report["digest"] != preview {
+        return Err("Contents changed. Preview again.".into());
+    }
+    let row = report["rows"]
+        .as_array()
+        .and_then(|a| a.iter().find(|r| r["mirror"]["id"] == id))
+        .ok_or("This file cannot be removed by a mirror.")?;
+    let rel = row["name"].as_str().ok_or("Invalid mirror path.")?;
+    let local = p.source.join(rel);
+    let expected = &row["mirror"];
+    let current = drive::get(s, uid, security::id(id)?).await?;
+    if !mirror_candidate(&current, expected["checksum"].as_str())
+        || current["name"].as_str() != rel.rsplit('/').next()
+        || current["parents"][0] != expected["parent"]
+        || current["modifiedTime"] != expected["modified"]
+    {
+        return Err("Drive file changed. Preview again.".into());
+    }
+    s.validate(uid)?;
+    check_dir(s, &p.source, false)?;
+    let canonical = p.source.canonicalize().map_err(err)?;
+    checked_parent(&p.source, &canonical, &local, false)?;
+    if local.try_exists().map_err(err)?
+        || overlaps(s, &canonical)?
+        || s.jobs.lock().unwrap().values().any(|j| {
+            !j.finished()
+                && (j.path.starts_with(&p.source) || j.remote == id || j.replacement == id)
+        })
+    {
+        return Err("Folder has changed or is in use. Review the file again.".into());
+    }
+    for u in s.db.profiles()? {
+        if automation::overlaps(s, u["id"].as_str().unwrap_or(""), &p.source)? {
+            return Err("Choose a folder outside upload rules.".into());
+        }
+    }
+    let result = drive::action(
+        s,
+        uid,
+        drive::Action::Trash {
+            file: id.into(),
+            value: true,
+        },
+    )
+    .await?;
+    if result["trashed"] != true {
+        return Err("Review the item's current state in Drive.".into());
+    }
+    let _ = s.db.log(uid, rel, "Reviewed mirror moved file to Trash");
+    Ok(Val::Null)
+}
 #[tauri::command]
 pub async fn reconcile(
     app: AppHandle,
@@ -638,7 +725,25 @@ pub async fn reconcile(
     pair: Pair,
     preview: Option<String>,
     resolutions: Option<BTreeMap<String, String>>,
+    mirror_trash: Option<String>,
 ) -> R<Val> {
+    if let Some(id) = mirror_trash {
+        return tasks::run(
+            &app,
+            &s,
+            "Sync",
+            "Reviewed mirror removal",
+            0,
+            mirror_one(
+                &s,
+                &uid,
+                &pair,
+                preview.as_deref().ok_or("Preview the mirror first.")?,
+                &id,
+            ),
+        )
+        .await;
+    }
     let label = if preview.is_some() {
         "Review and queue"
     } else {
@@ -807,6 +912,9 @@ pub async fn sync_pairs(
     }
     if action == "schedule" {
         let p = pair.ok_or("Preview a folder pair first.")?;
+        if p.mode == "mirror" {
+            return Err("Mirroring requires manual review.".into());
+        }
         let minutes = minutes
             .filter(|n| matches!(n, 1 | 5 | 15 | 30 | 60 | 360 | 1440))
             .ok_or("Choose a schedule.")?;
@@ -1008,7 +1116,9 @@ mod tests {
             include: "jpg,pdf".into(),
             exclude: "PDF".into(),
             maximum: 1,
+            bandwidth: 0,
             recursive: true,
+            propagate: false,
             omit: "ignore".into(),
             contains: String::new(),
         };
@@ -1025,6 +1135,17 @@ mod tests {
         .is_some());
         assert!(planning_blocked(&json!({"rows":[],"count":51}), false).is_some());
         assert!(planning_blocked(&json!({"rows":[],"count":2}), false).is_none());
+    }
+    #[test]
+    fn mirror_only_trashes_reviewed_private_matches() {
+        let mut f = json!({"ownedByMe":true,"shared":false,"trashed":false,"mimeType":"text/plain","md5Checksum":"a".repeat(32)});
+        let sum = "a".repeat(32);
+        assert!(mirror_candidate(&f, Some(&sum)));
+        assert!(!mirror_candidate(&f, None));
+        assert!(!mirror_candidate(&f, Some(&"b".repeat(32))));
+        f["shared"] = json!(true);
+        assert!(!mirror_candidate(&f, Some(&sum)));
+        assert_eq!(decision(None, Some("x"), None, "mirror"), "Skipped");
     }
     #[test]
     fn baseline_conflicts() {
@@ -1052,6 +1173,7 @@ mod tests {
     #[test]
     fn legacy_pairs_stay_shallow_and_choices_respect_direction() {
         let mut pair = sample();
+        assert_eq!(pair.bandwidth, 0);
         assert!(!permits_folder(&pair, "photos"));
         pair.recursive = true;
         pair.omit = "drafts, cache".into();

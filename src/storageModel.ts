@@ -33,7 +33,7 @@ export function category(f: Indexed) {
   return 5;
 }
 export const key = (f: Indexed) => f.owner + "/" + f.id;
-export function analyze(items: Indexed[], now = Date.now()) {
+export function analyze(items: Indexed[], now = Date.now(), inactiveDays = 90) {
   const groups = new Map<string, Indexed[]>(),
     folders = new Map<string, Indexed>(),
     sizes = new Map<string, number>(),
@@ -86,7 +86,7 @@ export function analyze(items: Indexed[], now = Date.now()) {
         Date.parse(f.modifiedTime) || 0,
         Date.parse(f.viewedByMeTime || "") || 0,
       ) <
-      now - 90 * 86400000,
+      now - inactiveDays * 86400000,
   );
   return {
     files,
@@ -98,4 +98,39 @@ export function analyze(items: Indexed[], now = Date.now()) {
     total,
     value,
   };
+}
+
+export function relatedFiles(files: Indexed[], exactSize: boolean) {
+  const groups = new Map<string, Indexed[]>();
+  for (const f of files) {
+    const stem = f.name
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/\.[^.]+$/, "")
+      .replace(/(?:[\s_-]+(?:copy|v\d+|final|edited)|\s*\(\d+\))+$/gi, "")
+      .replace(/[\s._-]+/g, " ")
+      .trim();
+    if (!stem || stem.length < 3) continue;
+    const group = exactSize ? stem + "|" + f.mimeType + "|" + f.size : stem;
+    if (exactSize && !(Number(f.size) > 0)) continue;
+    const bucket = groups.get(group) ?? [];
+    bucket.push(f);
+    groups.set(group, bucket);
+  }
+  return [...groups.values()].filter(
+    (g) => g.length > 1 && (!exactSize || g.some((f) => !f.md5Checksum)),
+  );
+}
+
+export function visibleTree(items: Indexed[]) {
+  const dirs = new Set(items.filter(folder).map(key));
+  const children = new Map<string, Indexed[]>();
+  for (const f of items) {
+    const id = f.parents?.[0] ? f.owner + "/" + f.parents[0] : "";
+    const parent = dirs.has(id) && id !== key(f) ? id : "";
+    const list = children.get(parent) ?? [];
+    list.push(f);
+    children.set(parent, list);
+  }
+  return children;
 }

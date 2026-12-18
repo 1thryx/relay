@@ -50,7 +50,7 @@ export default function Vault() {
   const [remotes, sources] = useState<{ name: string; kind: string }[]>([]);
   const [remote, connect] = useState(""),
     [root, folder] = useState(""),
-    [minutes, delay] = useState(5),
+    [minutes, delay] = useState(get().settings.vaultTimeout),
     [name, title] = useState("");
   const [code, save] = useState(""),
     [time, tick] = useState(Date.now());

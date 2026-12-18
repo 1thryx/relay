@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   ZoomIn,
   ZoomOut,
@@ -64,10 +64,63 @@ export function FlowMap({
     viewer: "Anyone with link",
     clipboard: "Copy link",
   };
+  const branch = (n: string) => n === "alternate" || n.startsWith("route");
+  const canvasHeight = Math.max(
+    520,
+    218 + 86 * (d.routes.length + (d.branchParent ? 1 : 0)),
+  );
+  const [query, search] = useState("");
+  const space = useRef<HTMLDivElement>(null);
+  const [view, viewport] = useState({ x: 0, y: 0, w: 0, h: 0 });
+  function measure() {
+    const t = space.current;
+    if (t)
+      viewport({
+        x: t.scrollLeft / zoom,
+        y: t.scrollTop / zoom,
+        w: t.clientWidth / zoom,
+        h: t.clientHeight / zoom,
+      });
+  }
+  useEffect(() => {
+    const el = space.current;
+    if (!el) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [zoom, canvasHeight]);
+  function center(x: number, y: number) {
+    const el = space.current;
+    if (el)
+      el.scrollTo({
+        left: x * zoom - el.clientWidth / 2,
+        top: y * zoom - el.clientHeight / 2,
+      });
+  }
+  function labelOf(n: string) {
+    return n.startsWith("route")
+      ? d.routes[Number(n.slice(5)) - 1]?.label || "Choose destination"
+      : desc[n];
+  }
+  const focus = (n: string) => {
+    if (n.startsWith("route")) {
+      document.getElementById(n)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    document
+      .querySelectorAll(".flowEditor>article")
+      [n === "watch" ? 0 : n === "filter" ? 1 : 2]?.scrollIntoView({
+        block: "center",
+      });
+  };
   const place = (i: number) =>
     pos[nodes[i]] ||
-    (nodes[i] === "alternate"
-      ? { x: d.waitMinutes ? 528 : 358, y: 125 }
+    (branch(nodes[i])
+      ? {
+          x: d.waitMinutes ? 528 : 358,
+          y: 125 + 86 * (i - nodes.findIndex(branch)),
+        }
       : { x: 18 + i * 170, y: 36 });
   function change(p: Partial<Flow>) {
     back([...past, d].slice(-20));
@@ -78,6 +131,31 @@ export function FlowMap({
     <div className="canvasFrame">
       <div className="row between flex-wrap">
         <b>Delivery sequence</b>
+        <input
+          type="search"
+          className="findNode"
+          placeholder="Find a step"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          aria-label="Find step"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              const index = nodes.findIndex((n) =>
+                (n + " " + labelOf(n))
+                  .toLowerCase()
+                  .includes(query.toLowerCase().trim()),
+              );
+              if (index !== -1) {
+                const p = place(index);
+                center(p.x + 68, p.y + 30);
+                space.current
+                  ?.querySelectorAll<HTMLButtonElement>(".flowNode")
+                  [index]?.focus({ preventScroll: true });
+              }
+            }
+          }}
+        />
         <div className="row tight">
           <IconButton
             icon={Undo2}
@@ -116,6 +194,7 @@ export function FlowMap({
             title="Auto layout"
             click={() => {
               move({});
+              space.current?.scrollTo(0, 0);
               scale(0.86);
             }}
           />
@@ -123,6 +202,8 @@ export function FlowMap({
       </div>
       <div
         className="nodeSpace"
+        ref={space}
+        onScroll={measure}
         onPointerDown={(e) => {
           if ((e.target as Element).closest("button")) return;
           const t = e.currentTarget;
@@ -148,7 +229,7 @@ export function FlowMap({
             ...p,
             [a.id]: {
               x: Math.max(0, Math.min(1800, a.at.x + dx / zoom)),
-              y: Math.max(0, Math.min(420, a.at.y + dy / zoom)),
+              y: Math.max(0, Math.min(canvasHeight - 90, a.at.y + dy / zoom)),
             },
           }));
         }}
@@ -156,7 +237,11 @@ export function FlowMap({
         onPointerCancel={() => (drag.current = null)}
       >
         <div
-          style={{ width: 2000 * zoom, height: 520 * zoom, overflow: "hidden" }}
+          style={{
+            width: 2000 * zoom,
+            height: canvasHeight * zoom,
+            overflow: "hidden",
+          }}
         >
           <div
             style={{
@@ -167,13 +252,11 @@ export function FlowMap({
           >
             <svg
               width="2000"
-              height="520"
+              height={canvasHeight}
               style={{ position: "absolute", pointerEvents: "none" }}
             >
               {nodes.slice(1).map((n, i) => {
-                const a = place(
-                    n === "alternate" ? (d.waitMinutes ? 2 : 1) : i,
-                  ),
+                const a = place(branch(n) ? (d.waitMinutes ? 2 : 1) : i),
                   b = place(i + 1);
                 return (
                   <path
@@ -205,36 +288,38 @@ export function FlowMap({
             </svg>
             {nodes.map((n, i) => {
               const p = place(i),
-                I = icons[n];
+                I = icons[n] ?? CloudUpload;
+              const route = n.startsWith("route")
+                ? d.routes[Number(n.slice(5)) - 1]
+                : undefined;
+              const label = labelOf(n);
               return (
                 <button
                   key={n}
-                  className="flowNode"
+                  className={
+                    "flowNode" +
+                    (query &&
+                    !(n + " " + label)
+                      .toLowerCase()
+                      .includes(query.toLowerCase())
+                      ? " dimNode"
+                      : "")
+                  }
+                  title={label + " · Double-click to configure"}
                   style={{ left: p.x, top: p.y }}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
                     drag.current = { id: n, at: p, x: e.clientX, y: e.clientY };
                   }}
                   onClick={(e) => {
-                    if (e.detail === 0)
-                      document
-                        .querySelectorAll(".flowEditor>article")
-                        [
-                          n === "watch" ? 0 : n === "filter" ? 1 : 2
-                        ]?.scrollIntoView({ block: "center" });
+                    if (!e.detail) focus(n);
                   }}
-                  onDoubleClick={() =>
-                    document
-                      .querySelectorAll(".flowEditor>article")
-                      [
-                        n === "watch" ? 0 : n === "filter" ? 1 : 2
-                      ]?.scrollIntoView({ block: "center" })
-                  }
+                  onDoubleClick={() => focus(n)}
                 >
                   <I size={17} />
                   <div className="min-w-0">
-                    <b>{n}</b>
-                    <small className="truncate">{desc[n]}</small>
+                    <b>{route ? "Route " + n.slice(5) : n}</b>
+                    <small className="truncate">{label}</small>
                   </div>
                 </button>
               );
@@ -242,23 +327,89 @@ export function FlowMap({
           </div>
         </div>
       </div>
-      <div className="row flex-wrap">
-        {(["optimize", "rename", "copy"] as const).map((k) => (
-          <button
-            key={k}
-            className={d[k] ? "selected" : ""}
-            onClick={() =>
-              change(
-                k === "rename"
-                  ? { rename: d.rename ? "" : "{date}_{original_name}" }
-                  : { [k]: !d[k] },
-              )
+      <div className="row between flex-wrap">
+        <button
+          type="button"
+          className="stepOverview"
+          aria-label="Workflow overview"
+          title="Click to pan. Use arrow keys to explore."
+          onClick={(e) => {
+            if (!e.detail) {
+              center(0, 0);
+              return;
             }
+            const r = e.currentTarget.getBoundingClientRect();
+            center(
+              ((e.clientX - r.left) * 2000) / r.width,
+              ((e.clientY - r.top) * canvasHeight) / r.height,
+            );
+          }}
+          onKeyDown={(e) => {
+            if (
+              ["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(
+                e.key,
+              )
+            ) {
+              e.preventDefault();
+              space.current?.scrollBy(
+                e.key === "ArrowRight" ? 120 : e.key === "ArrowLeft" ? -120 : 0,
+                e.key === "ArrowUp" ? -90 : e.key === "ArrowDown" ? 90 : 0,
+              );
+            }
+          }}
+        >
+          <svg
+            viewBox={"0 0 2000 " + canvasHeight}
+            width="100%"
+            height="100%"
+            preserveAspectRatio="none"
+            aria-hidden
           >
-            {d[k] ? "Remove " : "Add "}
-            {k === "copy" ? "clipboard" : k}
-          </button>
-        ))}
+            {nodes.map((n, i) => {
+              const p = place(i);
+              return (
+                <rect
+                  key={n}
+                  x={p.x}
+                  y={p.y}
+                  width="137"
+                  height="60"
+                  rx="18"
+                  fill="var(--violet)"
+                />
+              );
+            })}
+            <rect
+              x={view.x + 6}
+              y={view.y + 6}
+              width={Math.min(1988, Math.max(0, view.w - 12))}
+              height={Math.max(0, view.h - 12)}
+              rx="16"
+              fill="currentColor"
+              fillOpacity=".08"
+              strokeWidth="10"
+              stroke="currentColor"
+            />
+          </svg>
+        </button>
+        <div className="row flex-wrap">
+          {(["optimize", "rename", "copy"] as const).map((k) => (
+            <button
+              key={k}
+              className={d[k] ? "selected" : ""}
+              onClick={() =>
+                change(
+                  k === "rename"
+                    ? { rename: d.rename ? "" : "{date}_{original_name}" }
+                    : { [k]: !d[k] },
+                )
+              }
+            >
+              {d[k] ? "Remove " : "Add "}
+              {k === "copy" ? "clipboard" : k}
+            </button>
+          ))}
+        </div>
       </div>
       <small>
         Drag to arrange. Double-click a step to edit it below. Steps run in

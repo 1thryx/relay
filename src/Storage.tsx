@@ -28,6 +28,7 @@ import {
 import { IconButton, FileIcon } from "./ui";
 import {
   analyze,
+  relatedFiles,
   bins,
   hues,
   category,
@@ -40,6 +41,8 @@ import { listen } from "@tauri-apps/api/event";
 const views = [
   "Largest",
   "Duplicates",
+  "Possible copies",
+  "Similar names",
   "Inactive",
   "Folders",
   "Empty folders",
@@ -47,7 +50,8 @@ const views = [
   "Old archives",
 ] as const;
 export default function Storage() {
-  const { active, accounts } = useApp();
+  const { active, accounts, settings } = useApp();
+  const [minimum, sizeLimit] = useState(settings.largeFileMiB);
   const [scope, setScope] = useState(active),
     [items, setItems] = useState<Indexed[]>([]),
     [busy, load] = useState(false),
@@ -115,7 +119,21 @@ export default function Storage() {
       off.then((f) => f());
     };
   }, [active, scope, attempt]);
-  const stats = useMemo(() => analyze(items), [items]);
+  const stats = useMemo(
+    () => analyze(items, Date.now(), settings.inactiveDays),
+    [items, settings.inactiveDays],
+  );
+  const related = useMemo(
+    () =>
+      view === "Possible copies" || view === "Similar names"
+        ? relatedFiles(stats.files, view === "Possible copies")
+        : [],
+    [stats, view],
+  );
+  const groupSizes = useMemo(
+    () => new Map(related.map((g) => [g[0], g.length])),
+    [related],
+  );
   const duplicatesByFile = useMemo(() => {
     const map = new Map<Indexed, Indexed[]>();
     for (const group of stats.duplicates)
@@ -133,29 +151,39 @@ export default function Storage() {
     const needle = q.toLowerCase();
     const matches = (f: Indexed) =>
       (type < 0 || type === category(f)) &&
+      (minimum <= 0 || stats.value(f) >= minimum * 1048576) &&
       (!needle || f.name.toLowerCase().includes(needle));
     return (
-      view === "Temporary"
-        ? stats.files.filter((f) =>
-            /\.(tmp|bak|part|crdownload|partial)$/i.test(f.name),
-          )
-        : view === "Old archives"
-          ? stats.old.filter((f) => category(f) === 4)
-          : view === "Empty folders"
-            ? stats.folders.filter((f) => !parents.has(key(f)))
-            : view === "Duplicates"
-              ? stats.duplicates.filter((group) => group.some(matches)).flat()
-              : view === "Inactive"
-                ? stats.old
-                : view === "Folders"
-                  ? stats.folders
-                  : stats.files
-    ).filter((f) => view === "Duplicates" || matches(f));
-  }, [q, type, view, stats, parents]);
+      view === "Similar names" || view === "Possible copies"
+        ? related.filter((g) => g.some(matches)).flat()
+        : view === "Temporary"
+          ? stats.files.filter((f) =>
+              /\.(tmp|bak|part|crdownload|partial)$/i.test(f.name),
+            )
+          : view === "Old archives"
+            ? stats.old.filter((f) => category(f) === 4)
+            : view === "Empty folders"
+              ? stats.folders.filter((f) => !parents.has(key(f)))
+              : view === "Duplicates"
+                ? stats.duplicates.filter((group) => group.some(matches)).flat()
+                : view === "Inactive"
+                  ? stats.old
+                  : view === "Folders"
+                    ? stats.folders
+                    : stats.files
+    ).filter(
+      (f) =>
+        view === "Similar names" ||
+        view === "Possible copies" ||
+        view === "Duplicates" ||
+        matches(f),
+    );
+  }, [q, type, view, stats, parents, related, minimum]);
   const selected = accounts.filter((p) => p.id === scope || scope === "all");
   const email = (id: string) => accounts.find((p) => p.id === id)?.email;
   function switchView(v: (typeof views)[number]) {
     choose(v);
+    sizeLimit(v === "Largest" ? settings.largeFileMiB : 0);
     more(80);
     select(-1);
   }
@@ -360,13 +388,18 @@ export default function Storage() {
                     {stats.old.length}{" "}
                     {stats.old.length === 1 ? "file" : "files"}
                   </h2>
-                  <small>Over 90 days</small>
+                  <small>Over {settings.inactiveDays} days</small>
                 </span>
                 <ChevronRight />
               </button>
             </div>
           </div>
-          <ScanChart files={stats.files} scans={scans} />
+          <ScanChart
+            files={stats.files}
+            folders={stats.folders}
+            value={stats.value}
+            scans={scans}
+          />
           <div className="row between flex-wrap">
             <div className="tabs30" style={{ flexWrap: "wrap" }}>
               {views.map((v) => (
@@ -379,6 +412,22 @@ export default function Storage() {
                 </button>
               ))}
             </div>
+            <label className="row">
+              Minimum MiB
+              <input
+                type="number"
+                min="0"
+                max="1048576"
+                value={minimum}
+                style={{ width: 102 }}
+                onChange={(e) => {
+                  sizeLimit(
+                    Math.min(1048576, Math.max(0, Math.floor(+e.target.value))),
+                  );
+                  more(80);
+                }}
+              />
+            </label>
             <input
               type="search"
               aria-label="Filter storage"
@@ -391,21 +440,30 @@ export default function Storage() {
             />
           </div>
           <p className="intro">
-            {view === "Empty folders"
-              ? "No visible children in the current scan. Check Drive before deleting."
-              : view === "Temporary"
-                ? "Temporary extensions. Review contents first."
-                : view === "Old archives"
-                  ? "Archives with no recorded activity in 90 days."
-                  : view === "Duplicates"
-                    ? "Matching size and Drive MD5. Check links and owners before moving a copy to Trash."
-                    : view === "Inactive"
-                      ? "No view or modification recorded in 90 days. Some views may be unreported."
-                      : view === "Folders"
-                        ? "Calculated from visible descendants. Parent totals include subfolders."
-                        : type >= 0
-                          ? bins[type] + " · Filter by type using the chart."
-                          : "Sorted by file size."}{" "}
+            {view === "Similar names"
+              ? "Names look related. Contents can differ."
+              : view === "Possible copies"
+                ? "Similar names, matching sizes and file types, with incomplete checksums. Review manually."
+                : view === "Empty folders"
+                  ? "No visible children in the current scan. Check Drive before deleting."
+                  : view === "Temporary"
+                    ? "Temporary extensions. Review contents first."
+                    : view === "Old archives"
+                      ? "Archives with no recorded activity in " +
+                        settings.inactiveDays +
+                        " days."
+                      : view === "Duplicates"
+                        ? "Matching size and Drive MD5. Check links and owners before moving a copy to Trash."
+                        : view === "Inactive"
+                          ? "No view or modification recorded in " +
+                            settings.inactiveDays +
+                            " days. Some views may be unreported."
+                          : view === "Folders"
+                            ? "Calculated from visible descendants. Parent totals include subfolders."
+                            : type >= 0
+                              ? bins[type] +
+                                " · Filter by type using the chart."
+                              : "Sorted by file size."}{" "}
             · {rows.length} {rows.length === 1 ? "result" : "results"}
           </p>
           {rows.slice(0, limit).map((f, i) => {
@@ -413,6 +471,11 @@ export default function Storage() {
               view === "Duplicates" ? duplicatesByFile.get(f) : undefined;
             return (
               <div key={key(f)}>
+                {groupSizes.has(f) && (
+                  <div className="dupHeading">
+                    {groupSizes.get(f)} candidates · Compare contents manually
+                  </div>
+                )}
                 {view === "Duplicates" && same?.[0] === f && (
                   <div className="dupHeading">
                     {same.length} matches ·{" "}

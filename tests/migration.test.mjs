@@ -83,3 +83,65 @@ test("a mid-migration conflict rolls back with no partial tables or lost transfe
     db.close();
   }
 });
+
+test("v3 preserves existing search data and isolates new vector and workflow tables", () => {
+  const db = before();
+  try {
+    migrate(db, "002_workspace");
+    const prev = snapshot(db);
+    db.exec(
+      "insert into scans values ('studio',11,0,'[]');insert into local_index values ('entry','{}','a phrase');",
+    );
+    migrate(db, "003_discovery");
+    assert.equal(db.prepare("pragma user_version").get().user_version, 3);
+    assert.deepEqual(snapshot(db), prev);
+    assert.equal(db.prepare("select cursor from scans").get().cursor, "");
+    assert.equal(
+      db.prepare("select id from local_index where body MATCH 'phrase'").get()
+        .id,
+      "entry",
+    );
+    for (const t of ["workflow_runs", "local_vectors"])
+      assert.equal(db.prepare("select count(*) n from " + t).get().n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test("a schema 3 collision rolls back the cursor and keeps an existing local index", () => {
+  const db = before();
+  try {
+    migrate(db, "002_workspace");
+    db.exec(
+      "INSERT INTO scans VALUES('studio',11,0,'[]'); INSERT INTO local_index VALUES('keep','{}','test corpus'); CREATE TABLE workflow_runs(legacy TEXT)",
+    );
+    const prev = snapshot(db);
+    assert.throws(() => migrate(db, "003_discovery"), /already exists/);
+    db.exec("ROLLBACK");
+    assert.deepEqual(snapshot(db), prev);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 2);
+    assert.equal(
+      db
+        .prepare(
+          "select count(*) as n from pragma_table_info('scans') where name='cursor'",
+        )
+        .get().n,
+      0,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "select count(*) as n from sqlite_master where name='local_vectors'",
+        )
+        .get().n,
+      0,
+    );
+    assert.equal(
+      db.prepare("select id from local_index where body MATCH 'corpus'").get()
+        .id,
+      "keep",
+    );
+  } finally {
+    db.close();
+  }
+});

@@ -8,6 +8,8 @@ const { resources, schemas, revision } = await response.json();
 const scope = "https://www.googleapis.com/auth/drive.file";
 for (const name of [
   "about.get",
+  "changes.getStartPageToken",
+  "changes.list",
   "files.list",
   "files.get",
   "files.create",
@@ -55,5 +57,5 @@ assert.match(
 console.log(
   "Drive v3 revision " +
     revision +
-    " — requested fields, scopes and 12 methods match.",
+    " — requested fields, scopes and 14 methods match.",
 );

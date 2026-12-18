@@ -114,6 +114,9 @@ pub async fn run(s: &App, a: &AppHandle, j: &mut Job) -> R<()> {
         let mut rate = Rate::new(j);
         j.status(s, a, "Downloading")?;
         while let Some(chunk) = res.chunk().await.map_err(network)? {
+            if j.sync_kib > 0 {
+                tokio::time::sleep_until(j.next_sync_slot(s, chunk.len())).await;
+            }
             file.write_all(&chunk).await.map_err(err)?;
             j.done += chunk.len() as u64;
             rate.tick(s, a, j)?;

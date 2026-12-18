@@ -43,6 +43,35 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
 
  setTimeout(async()=>{
  let issues=[]; const clickLabel=label=>[...document.querySelectorAll('.bench button')].find(b=>b.textContent.trim()===label)?.click();const renderFrame=()=>new Promise(r=>setTimeout(r,90));
+ const changeOption=async(label,value)=>{
+   const sel=document.querySelector('[aria-label="'+label+'"]');
+   if(sel){sel.value=value;sel.dispatchEvent(new Event('change',{bubbles:true}));await renderFrame()}
+   if(sel?.value!==value)issues.push('missing option '+label)
+ };
+ if(x.has('mirror')){
+   await changeOption('Direction','mirror')
+   document.querySelector('.bench summary')?.click();await renderFrame()
+   if(!document.body.innerText.includes('Speed limit'))issues.push('missing speed limit')
+   if(!document.body.innerText.includes('Review local deletions'))issues.push('missing mirror review')
+ }
+ if(x.has('defaults')){
+   Array.from(document.querySelectorAll('.settingsGrid .menu button')).find(b=>b.textContent.trim()==='Storage Analysis')?.click();await renderFrame();
+   if(!document.body.innerText.includes('Days without activity'))issues.push('missing storage defaults')
+ }
+ if(x.has('semantic')){
+   document.querySelector('.indexPanel summary')?.click()
+   await changeOption('Local search type','image')
+   document.querySelector('[aria-label="More file actions"]')?.click();await renderFrame()
+   if(!document.querySelector('.hitActions')||!document.body.innerText.includes('Search locally'))issues.push('missing local query or cloud actions')
+ }
+ if(x.has('map')){
+   document.querySelector('.indexPanel summary')?.click();await renderFrame();clickLabel('Folder map');await renderFrame()
+   if(!document.querySelector('.mapNav')||!(document.querySelector('.fileMap')||document.body.innerText.includes('No visible file sizes')))issues.push('missing folder map')
+ }
+ if(x.has('route')){
+   clickLabel('Add route');await renderFrame()
+   if(!document.querySelector('.routeCard')||!document.querySelector('.flowNode')||!document.querySelector('.stepOverview'))issues.push('missing route or overview')
+ }
  if(x.has('restore')){clickLabel('Restore from backup');await renderFrame();if(!document.querySelector('input[name=next]'))issues.push('restore form missing')}
  if(x.has('conflict')){clickLabel('Browse');await renderFrame();document.querySelector('.syncRecursive input')?.click();document.querySelector('.bench summary')?.click();await renderFrame();clickLabel('Preview changes');await renderFrame();const pick=document.querySelector('.syncChange select');if(pick){pick.value='both';pick.dispatchEvent(new Event('change',{bubbles:true}));await renderFrame()}if(!document.querySelector('.syncChange')||!document.body.innerText.includes('Clear choices'))issues.push('missing conflict decisions')}
  if(x.has('connected')){clickLabel('Find connections');await renderFrame();clickLabel('Select 2');await renderFrame();if(!document.querySelector('.cloudFind')||!document.body.innerText.includes('2 items selected'))issues.push('missing provider selection')}
@@ -82,11 +111,11 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
    }catch{issues.push("capture renderer failed")}
  }
   if(!document.querySelector(".workspace"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
- for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.quick','.quick .options','.quick .autolink','.quick .job','.quick .choose','.quick .pagehead','.dropContent','.brand','.railGroup','.window-actions','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions'])for(const n of document.querySelectorAll(sel)){
+ for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.quick','.quick .options','.quick .autolink','.quick .job','.quick .choose','.quick .pagehead','.dropContent','.brand','.railGroup','.window-actions','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions','.mapNav','.semanticTools','.hitActions','.routeCard','.routeRules','.indexPanel'])for(const n of document.querySelectorAll(sel)){
  if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
  let b=document.querySelector('.workspace');
  if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
- const msg={view: view+(x.has('restore')?' restore':x.has('tasks')?' grouped':x.has('conflict')?' review':x.has('connected')?' batch':x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
+ const msg={view: view+(x.has('defaults')?' defaults':x.has('map')?' map':x.has('semantic')?' semantic':x.has('route')?' route':x.has('mirror')?' mirror':x.has('restore')?' restore':x.has('tasks')?' grouped':x.has('conflict')?' review':x.has('connected')?' batch':x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
  if(parent!==window)parent.postMessage(msg,location.origin)
  },580)}
  bench()
@@ -99,7 +128,7 @@ entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.fo
 window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
 `;
 const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
-const all=[760,890,1040,1200,1540].flatMap(w=>['Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Cloud Bridge&connected','Vault&restore','Activity&tasks','Folder Sync&conflict','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+const all=[760,890,1040,1200,1540].flatMap(w=>['Global Search&semantic','Automations&rule&route','Storage&map','Folder Sync&mirror','Settings&defaults','Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Cloud Bridge&connected','Vault&restore','Activity&tasks','Folder Sync&conflict','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
 all.push([380,"Drop Shelf&quick"],[380,"Quick Share&quick"])
 let issueCount=0
 function step(){
@@ -144,7 +173,7 @@ const server = await createServer({
             )
             .replace(
               "if (!native)\n    throw Error(",
-              'if(name==="cloud")return (data.action==="remotes"?[{name:"Studio",kind:"webdav"},{name:"Archive",kind:"drive"}]:[{Name:"Images",IsDir:true},{Name:"Demo.mov",IsDir:false,Size:1000}]) as T;if(name==="pick")return ["Test folder"] as T;if(name==="reconcile")return {digest:"review",count:0,rows:[{name:"Drafts/Very-long-local-file-name-for-testing-narrow-windows.png",action:"Conflict",choices:["local","drive","both"]}]} as T;if(name==="preview_file")return window.relayPDF as T;if(name==="drive_action")return {storageQuota:{usage:"1010267150",limit:"2000000000"}} as T;if(name==="catalog")return {...window.relayFixtures,usage:[],at:Date.now(),partial:false,cached:true} as T;if(name==="local_index")return {files:[]} as T; if(!native)throw Error(',
+              'if(name==="cloud")return (data.action==="remotes"?[{name:"Studio",kind:"webdav"},{name:"Archive",kind:"drive"}]:[{Name:"Images",IsDir:true},{Name:"Demo.mov",IsDir:false,Size:1000}]) as T;if(name==="pick")return ["Test folder"] as T;if(name==="reconcile")return {digest:"review",count:0,rows:[{name:"Drafts/Very-long-local-file-name-for-testing-narrow-windows.png",action:"Conflict",choices:["local","drive","both"]}]} as T;if(name==="preview_file")return window.relayPDF as T;if(name==="drive_action")return {storageQuota:{usage:"1010267150",limit:"2000000000"}} as T;if(name==="catalog")return {...window.relayFixtures,usage:[],at:Date.now(),partial:false,cached:true} as T;if(name==="local_index")return {files:[],meta:{count:0,at:Date.now(),semantic:true,content:true,visual:true}} as T; if(!native)throw Error(',
             );
       },
       transformIndexHtml(html) {
