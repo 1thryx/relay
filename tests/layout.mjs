@@ -30,15 +30,18 @@ let account={id:"fixture",name:"Studio",email:"studio@example.org",full:true,quo
 const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  set({accounts:[account],active:account.id,local:{...get().local,pins:[[root,{name:'Project files',id:'abc'}]]}})
  const x=new URLSearchParams(location.search), view=x.get("view")||"Automations";
- go(view);if(x.has('identities'))set({modal:'account',accounts:[account,{...account,id:'second',alias:'Studio work',email:'work@example.invalid'}]});if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
+ go(view);
+ if(x.has("welcome"))set({accounts:[],active:"",configured:true,builtInGoogle:true})
+ if(x.has("support"))set({section:x.get('support')})
+ if(x.has('identities'))set({modal:'account',accounts:[account,{...account,id:'second',alias:'Studio work',email:'work@example.invalid'}]});if(x.has('pdf')){const f=window.relayFixtures.files[2];set({modal:'preview',selected:[f],files:[f]})}
  if(x.has('tasks'))set({transfers:[{id:'local-queue',batch:'test-batch',owner:account.id,created:Date.now(),kind:'upload',state:'Uploading',size:800,done:100,speed:22,name:'Large new version of the studio delivery.zip'}],work:[{id:'work',kind:'Cloud Bridge',name:'Copy and verify batch',state:'Running',created:Date.now()}]});
- if(view==='Quick Share'){
+ if(view==='Quick Share'&&!x.has('welcome')){
    const jobs=['Project presentation.pdf','Full length interview.mp4','Design assets.zip','An extremely long file name that must never overlap the transfer actions or status in a narrow window.png'].map((name,i)=>({name,id:'transfer'+i,owner:account.id,created:Date.now(),size:345678,done:345678,state:'Completed',kind:'upload',path:name,link:'https://example.invalid/'+i}));
    set({transfers: jobs});
    if (x.has('wideNav')) set({settings:{...get().settings,sidebar:310,font:16}, destination:{name:'A really long destination folder name to verify clipping',id:'long'}});
    if(x.has('collapsed'))set({settings:{...get().settings,collapsed:true}})
  }
- if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(view==='Quick Share'?'.dropzone':x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
+ if(x.has('light'))set({settings:{...get().settings,theme:'Relay Light',font:16}});const bench=()=>{let el=document.querySelector(x.has('welcome')?'.googleCTA':view==='Quick Share'?'.dropzone':x.has('rule')?'.recipes button':view==='Settings'?'.settings':view==='Storage'?'.usageChart':view==='Global Search'?'.logRow':'.bench');if(!el&&performance.now()<7000)return setTimeout(bench,20);
  if(x.has("advanced"))document.querySelector("details.captureOptions summary")?.click(); if(x.has("rule"))document.querySelector(".recipes button")?.click()
 
  setTimeout(async()=>{
@@ -81,7 +84,14 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
  const brand=box('.brand > span'); if(brand&&brand.height>box('header').height-3)issues.push('wrapped window title')
  const body=box('.shell');
  if(body&&Math.abs(body.bottom-innerHeight)>1)issues.push('unused footer gap')
- if(view==='Quick Share'){
+ if(x.has('welcome')){
+   const btn=box('.googleCTA')
+   if(!btn || btn.bottom>innerHeight || !document.body.innerText.includes('Sign in with Google') || document.body.innerText.includes('Download a Desktop') || document.querySelector('.side'))issues.push('first-run sign-in')
+   if(x.has('disclosure')){
+     document.querySelector('.scopeLink')?.click();await renderFrame()
+     if(!document.querySelector('.scopeInfo'))issues.push('missing privacy details')
+   }
+ }else if(view==='Quick Share'){
    if(!box('.dropzone')||!box('.quick .choose')||!box('.quick .options'))issues.push('missing upload controls');
    if(x.has('collapsed')&&!box('.account .idAvatar')?.width)issues.push('missing collapsed avatar');
    for(const [first,second] of [['.brand','.historyControls'],['.searchbar','.titleTools'],['.titleTools','.window-actions'],['.dropzone .art','.dropContent'],['.pagehead h1','.pagehead > .row'],['.account','nav[aria-label=Workspace]'],['nav[aria-label=Workspace]','.side .bottom'],['.dropzone','.options'],['.options','.recent']]){
@@ -110,12 +120,13 @@ const ready=()=>{if(!get().ready)return setTimeout(ready,10)
      initial.close();out.close()
    }catch{issues.push("capture renderer failed")}
  }
-  if(!document.querySelector(".workspace"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
- for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.quick','.quick .options','.quick .autolink','.quick .job','.quick .choose','.quick .pagehead','.dropContent','.brand','.railGroup','.window-actions','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions','.mapNav','.semanticTools','.hitActions','.routeCard','.routeRules','.indexPanel'])for(const n of document.querySelectorAll(sel)){
+  if(x.has("support")&&!document.querySelector(".supportSection"))issues.push("missing beta settings")
+  if(!document.querySelector(".workspace,.firstPage"))issues.push("failed to render"); if(x.has("rule")&&!document.querySelector(".flowNode"))issues.push("missing workflow"); if(view==="Storage"&&!document.querySelector(".usageChart"))issues.push("missing storage"); if(view==="Global Search"&&!document.querySelector(".logRow"))issues.push("missing results");
+ for(const sel of ['.bench','.well','.shelfGrid','.toolLayout','.legend','.tabs30','.page','.app','header','.side','.shelfDrop','.flowEditor','.switchRow','.inputTray','.summaryGrid','.toolChoices','.bridgeSetup','.toolDetail','.railGroup','.logRow','.quick','.quick .options','.quick .autolink','.quick .job','.quick .choose','.quick .pagehead','.dropContent','.brand','.railGroup','.window-actions','.canvasFrame','.captureStart','.settingsGrid','.vaultRoom','.idPanel','.idPick','.vaultKey','.pairFilters','.captureOptions','.mapNav','.semanticTools','.hitActions','.routeCard','.routeRules','.indexPanel','.firstPage','.firstGrid','.firstCopy','.signIn','.scopeInfo','.supportSection','.supportRow'])for(const n of document.querySelectorAll(sel)){
  if(n.scrollWidth-n.clientWidth>3)issues.push(sel+"+"+(n.scrollWidth-n.clientWidth))}
- let b=document.querySelector('.workspace');
+ let b=document.querySelector('.workspace,.firstPage');
  if(!b||b.clientHeight<200)issues.push('small viewport '+b?.clientHeight)
- const msg={view: view+(x.has('defaults')?' defaults':x.has('map')?' map':x.has('semantic')?' semantic':x.has('route')?' route':x.has('mirror')?' mirror':x.has('restore')?' restore':x.has('tasks')?' grouped':x.has('conflict')?' review':x.has('connected')?' batch':x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
+ const msg={view: view+(x.has('support')?' '+x.get('support'):x.has('welcome')?x.has('disclosure')?' disclosure':' welcome':x.has('defaults')?' defaults':x.has('map')?' map':x.has('semantic')?' semantic':x.has('route')?' route':x.has('mirror')?' mirror':x.has('restore')?' restore':x.has('tasks')?' grouped':x.has('conflict')?' review':x.has('connected')?' batch':x.has('wideNav')?' wide rail':x.has('collapsed')?' collapsed':x.has('rule')?' editor':x.has('identities')?' accounts':x.has('advanced')?' recording':''),w:innerWidth,issues}
  if(parent!==window)parent.postMessage(msg,location.origin)
  },580)}
  bench()
@@ -128,7 +139,7 @@ entries.push({id:"folder",name:"Studio",mimeType:"application/vnd.google-apps.fo
 window.relayFixtures={files:entries.map(f=>({...f,owner:'fixture'}))}
 `;
 const matrix = `<body><pre style="font-size:16px" id="status"></pre><script>
-const all=[760,890,1040,1200,1540].flatMap(w=>['Global Search&semantic','Automations&rule&route','Storage&map','Folder Sync&mirror','Settings&defaults','Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Cloud Bridge&connected','Vault&restore','Activity&tasks','Folder Sync&conflict','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
+const all=[760,890,1040,1200,1540].flatMap(w=>['Quick Share&welcome','Quick Share&welcome&disclosure','Settings&support=Local%20tools','Settings&support=Updates','Settings&support=Feedback','Global Search&semantic','Automations&rule&route','Storage&map','Folder Sync&mirror','Settings&defaults','Quick Share','Quick Share&wideNav','Quick Share&collapsed','Drop Shelf','File Tools','Storage','Automations','Automations&rule','Cloud Bridge','Cloud Bridge&connected','Vault&restore','Activity&tasks','Folder Sync&conflict','Capture','Capture&advanced','Vault','Settings&identities','Global Search','Folder Sync','Activity','Settings'].map(v=>[w,v+(w===890?'&light':'')]));
 all.push([380,"Drop Shelf&quick"],[380,"Quick Share&quick"])
 let issueCount=0
 function step(){

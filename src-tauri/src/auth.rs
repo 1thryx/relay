@@ -17,6 +17,24 @@ pub struct Client {
     client_id: String,
     client_secret: String,
 }
+const CLIENT: &str = include_str!(concat!(env!("OUT_DIR"), "/desktop-client.json"));
+static SIGN_IN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static CANCEL: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+pub fn cancel() {
+    CANCEL.notify_waiters();
+}
+pub fn logging_in() -> bool {
+    SIGN_IN.try_lock().is_err()
+}
+fn distributed(data: &str) -> Option<Client> {
+    let client: Client = serde_json::from_str(data).ok()?;
+    (client.client_id.ends_with(".apps.googleusercontent.com") && !client.client_secret.is_empty())
+        .then_some(client)
+}
+pub fn bundled() -> bool {
+    distributed(CLIENT).is_some()
+}
 pub fn client() -> R<Client> {
     if let (Ok(client_id), Ok(client_secret)) = (
         std::env::var("RELAY_CLIENT_ID"),
@@ -27,11 +45,15 @@ pub fn client() -> R<Client> {
             client_secret,
         });
     }
-    serde_json::from_str(
-        &vault::get("desktop").map_err(|_| "Import your Google Desktop app credentials first.")?,
-    )
-    .map_err(|_| "Import a valid Google Desktop app JSON.".into())
+    // A refresh token belongs to the original client. Upgrades must retain local overrides.
+    if let Ok(saved) = vault::get("desktop") {
+        return distributed(&saved)
+            .ok_or_else(|| "Reconnect the existing Google client in Settings.".into());
+    }
+    distributed(CLIENT)
+        .ok_or_else(|| "Google sign-in is unavailable in this developer build.".into())
 }
+
 pub async fn import(app: tauri::AppHandle, s: &App) -> R<bool> {
     let file = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
@@ -243,13 +265,22 @@ async fn exchange(s: &App, c: &Client, mut fields: Vec<(&str, &str)>) -> R<Val> 
         Some("invalid_grant") => {
             "Google authorization expired or was revoked. Reconnect in Google Accounts."
         }
+        Some("invalid_client") if bundled() => {
+            "Google did not accept this build. Contact Rivlea support."
+        }
         Some("invalid_client") => "Check your Google Desktop app credentials.",
-        _ => "Sign-in failed. Check your test users and consent settings.",
+        _ => "Google sign-in failed. Check that your account is invited to the private beta.",
     }
     .into())
 }
 pub async fn connect(s: &App, full: bool, expected: Option<&str>) -> R<()> {
+    let _sign = SIGN_IN
+        .try_lock()
+        .map_err(|_| "Google sign-in is already open in your browser.")?;
     let c = client()?;
+    if full && expected.is_none() && bundled() {
+        return Err("This release supports access to Rivlea files only.".into());
+    }
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(err)?;
     let redirect = format!("http://{}/", listener.local_addr().map_err(err)?);
     let verifier = random();
@@ -271,10 +302,15 @@ pub async fn connect(s: &App, full: bool, expected: Option<&str>) -> R<()> {
         ("access_type", "offline"),
         ("prompt", "select_account consent"),
     ]);
+    let cancelled = CANCEL.notified();
     vault::browser(url.as_str())?;
-    let code = timeout(Duration::from_secs(600), callback(listener, &state))
-        .await
-        .map_err(|_| "Sign-in timed out. Please try again.")??;
+    let code = tokio::select! {
+        _ = cancelled => return Err("Google sign-in cancelled.".into()),
+        result = timeout(Duration::from_secs(300),callback(listener,&state))=>result.map_err(|_|"Sign-in timed out. Return to Rivlea and try again.")??,
+    };
+    if client()?.client_id != c.client_id {
+        return Err("Sign-in settings changed. Try again.".into());
+    }
     let tok = exchange(
         s,
         &c,
@@ -409,6 +445,28 @@ pub async fn disconnect(s: &App, uid: &str) -> R<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_is_preconfigured_if_required() {
+        if option_env!("RIVLEA_REQUIRE_GOOGLE") == Some("1") {
+            assert!(bundled());
+            let v: Val = serde_json::from_str(CLIENT).unwrap();
+            assert_eq!(v.as_object().unwrap().len(), 2);
+            assert!(v["refresh_token"].is_null());
+        }
+    }
+    #[test]
+    fn desktop_config_excludes_incomplete_or_web_credentials() {
+        assert!(distributed("").is_none());
+        assert!(distributed(r#"{"web":{"client_id":"no"}}"#).is_none());
+        assert!(distributed(r#"{"client_id":"no","client_secret":"secret"}"#).is_none());
+        assert!(distributed(
+            r#"{"client_id":"demo.apps.googleusercontent.com","client_secret":"example"}"#
+        )
+        .is_some());
+        assert!(code("GET /?code=unexpected&state=x HTTP/1.1", "different")
+            .unwrap()
+            .is_none());
+    }
     #[tokio::test]
     async fn real_loopback() {
         use tokio::io::AsyncReadExt;

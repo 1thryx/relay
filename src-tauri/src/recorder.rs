@@ -40,6 +40,9 @@ enum Action {
 #[derive(Default)]
 pub struct Recorder(Mutex<Option<mpsc::Sender<Action>>>);
 impl Recorder {
+    pub fn active(&self) -> bool {
+        self.0.lock().unwrap().is_some()
+    }
     pub fn stop(&self) {
         if let Some(tx) = &*self.0.lock().unwrap() {
             let _ = tx.try_send(Action::Stop);

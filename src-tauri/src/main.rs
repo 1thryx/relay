@@ -15,6 +15,7 @@ mod preview;
 mod providers;
 mod queue;
 mod recorder;
+mod release;
 mod rename;
 mod security;
 mod shelf;
@@ -88,6 +89,8 @@ fn log_error(s: &App, category: &'static str) {
 #[tauri::command]
 async fn snapshot(s: State<'_, App>) -> R<Val> {
     let mut v = s.db.snapshot()?;
+    v["builtInGoogle"] = json!(auth::bundled());
+    v["updatesEnabled"] = json!(release::endpoint().is_some());
     v["googleCapabilities"] = json!(providers::Provider::capabilities(&providers::Google));
     v["warning"] = s.db.read("warning");
     Ok(v)
@@ -101,7 +104,14 @@ async fn account(
     full: bool,
 ) -> R<bool> {
     match action.as_str() {
+        "cancelSignIn" => {
+            auth::cancel();
+            return Ok(true);
+        }
         "import" => {
+            if auth::bundled() {
+                return Err("This build already includes Google sign-in.".into());
+            }
             if !auth::import(app.clone(), &s).await? {
                 return Ok(false);
             }
@@ -313,6 +323,7 @@ fn main() {
                 let _ = app.emit("problem", e);
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -332,6 +343,7 @@ fn main() {
         })
         .setup(|a| {
             let dir = a.path().app_local_data_dir()?;
+            release::boot(&dir);
             let db = db::Db::open(&dir).map_err(std::io::Error::other)?;
             identities::startup(&db).map_err(std::io::Error::other)?;
             let jobs = queue::restore(&db).map_err(std::io::Error::other)?;
@@ -407,6 +419,7 @@ fn main() {
         .on_window_event(native::window)
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            release::maintenance,
             vault::vault_action,
             identities::personalize,
             recorder::recorder,

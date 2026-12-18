@@ -10,6 +10,9 @@ pub fn valid(path: &Path) -> bool {
     path.is_absolute() && automation::regular(path) && !auth::client_file(path)
 }
 pub(crate) fn interpreter(s: &App) -> PathBuf {
+    if s.dir.join("tools/.setup-pending").exists() {
+        return s.dir.join("tools/.setup-pending/disabled");
+    }
     s.dir.join("tools/Scripts/python.exe")
 }
 
@@ -142,6 +145,14 @@ pub async fn replace_file(
 }
 
 pub(crate) fn on_path(exe: &str) -> Option<PathBuf> {
+    if matches!(exe, "ffmpeg.exe" | "ffprobe.exe") {
+        if let Some(base) = release::tool_dir() {
+            let file = base.join("media").join(exe);
+            if file.is_file() {
+                return Some(file);
+            }
+        }
+    }
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|p| p.is_absolute())
         .map(|p| p.join(exe))
@@ -183,7 +194,7 @@ pub async fn tool(
 }
 async fn process(s: &App, op: &str, paths: Vec<PathBuf>, options: Val) -> R<Val> {
     if !interpreter(&s).is_file() {
-        return Err("Install the local tools pack using scripts/install-tools.ps1 first.".into());
+        return Err("Open Settings → Local tools and install File tools first.".into());
     }
     if paths.len() > 500 {
         return Err("Process up to 500 files at once.".into());

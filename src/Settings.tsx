@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { FolderOpen, Check, ArrowUpRight, AlertCircle } from "lucide-react";
 import { Portable } from "./Portable";
 import { Navigation } from "./Navigation";
+import { Tools, Updates, Feedback } from "./Release";
 import { Accounts } from "./Accounts";
 import { Options } from "./Quick";
 import { Mark } from "./Art";
@@ -567,6 +568,9 @@ export default function Settings() {
               </button>
             </>
           )}
+          {t === "Local tools" && <Tools />}
+          {t === "Updates" && <Updates />}
+          {t === "Feedback" && <Feedback />}
           {t === "About" && (
             <>
               <div className="row">
@@ -574,7 +578,13 @@ export default function Settings() {
                 <h2>Rivlea</h2>
                 <small>{version}</small>
               </div>
-              <p>Your cloud. Without the friction.</p>
+              <p>Windows x64 · Beta</p>
+              <button onClick={() => set({ section: "Updates" })}>
+                Updates
+              </button>
+              <button onClick={() => set({ section: "Feedback" })}>
+                Feedback
+              </button>
               <p>Upload. Organize. Share.</p>
               <button onClick={() => modal("help")}>Shortcuts and help</button>
             </>

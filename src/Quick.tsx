@@ -260,6 +260,11 @@ export default function Quick() {
           </div>
         </div>
       </div>
+      {!current && !floating && (
+        <button className="primary" onClick={() => modal("account")}>
+          Connect Google Drive
+        </button>
+      )}
       <Options />
       {!floating && local.pins.length > 0 && (
         <div className="pinTargets">

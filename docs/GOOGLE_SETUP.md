@@ -1,10 +1,12 @@
 # Connect Google Drive
 
-Existing Relay installations already use the same OAuth project and Windows profile. An existing Google consent page may still say Relay. The app rename alone requires no change to the sign-in or Drive scope.
+## Invited beta users
 
-Rivlea works directly with your existing Google account. It does not create storage or change your subscription. No Rivlea server is involved. You can set up your own client in a Google Cloud project you control.
+Choose **Sign in with Google** and complete permission review in your normal browser. Use the address invited by the organizer. No Cloud project, client file, Python installation or billing is required. Rivlea requests access to files created or explicitly opened with it. Existing profiles retain their local configuration. [Testing limits and troubleshooting](WORKSPACE-08.md) apply.
 
-## One-time Google Cloud setup
+## One-time Google Cloud setup for developers only
+
+The steps below apply to a development build without an embedded client. Maintainers can instead [prepare the private installer](WORKSPACE-08.md#build-and-release-checklist-for-maintainers).
 
 1. Open [Create project](https://console.cloud.google.com/projectcreate). Name the project, create it and select it in the project switcher. Check the project selection each time you open another Console link.
 2. Open the [Google Drive API library page](https://console.cloud.google.com/apis/library/drive.googleapis.com) and click **Enable**.

@@ -1,3 +1,4 @@
+import { openTools } from "./Release";
 import { useState, useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -363,8 +364,8 @@ function Workshop({ shelf }: { shelf: Desk }) {
     <>
       {!shelf.installed && (
         <div className="notice30">
-          Install the local tools pack with scripts/install-tools.ps1 to process
-          files on this PC.
+          Add local file processing on this PC.{" "}
+          <button onClick={openTools}>Set up tools</button>
         </div>
       )}
       <div className="toolLayout">

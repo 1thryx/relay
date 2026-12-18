@@ -39,5 +39,8 @@ export const categories = [
   "Storage and Cache",
   "Privacy and Security",
   "Portable settings",
+  "Local tools",
+  "Updates",
+  "Feedback",
   "About",
 ];

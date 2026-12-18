@@ -1,9 +1,17 @@
 # Optional local pack for the Windows x64 desktop build.
 [CmdletBinding()]
-param([switch]$WithCloud,[switch]$WithSpeech,[switch]$WithAI,[switch]$OnlyExtras)
+param([switch]$WithCloud,[switch]$WithSpeech,[switch]$WithAI,[switch]$OnlyExtras,[switch]$WithMedia)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $profileDir=Join-Path $env:LOCALAPPDATA 'app.relay.drive'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+$env:UV_NO_CONFIG='1'
+$env:UV_CACHE_DIR=Join-Path $profileDir 'package-cache'
+$env:UV_PYTHON_INSTALL_DIR=Join-Path $profileDir 'python'
+$env:UV_PYTHON_DOWNLOADS='automatic'
+$env:UV_DEFAULT_INDEX='https://pypi.org/simple'
+$env:UV_PYTHON_PREFERENCE='only-managed'
+$env:UV_NO_PROGRESS='1'
 $tools=Join-Path $profileDir 'tools'
 $models=Join-Path $profileDir 'models'
 $downloads=Join-Path $profileDir 'pack-downloads'
@@ -27,12 +35,30 @@ function Install-RelayBinaries([string]$archive,[string]$folder,[string]$pattern
  }finally{$zip.Dispose()}
 }
 if(!$OnlyExtras){
- if(!(Get-Command uv -ErrorAction SilentlyContinue)){throw 'Install uv first, then reopen PowerShell.'}
+ $uvFile=Join-Path $downloads 'uv-0.13.7.zip'
+ Save-RelayComponent 'https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-pc-windows-msvc.zip' $uvFile '0cdc5b38fe5a8168ed6a25814f5ba43c21d313dd3187314fccb37b7cec46e021'
+ Install-RelayBinaries $uvFile (Join-Path $tools 'bootstrap') '^uv\.exe$'
+ $uv=Join-Path $tools 'bootstrap\uv.exe'
  $python=Join-Path $tools 'Scripts\python.exe'
- if(!(Test-Path -LiteralPath $python)){uv venv --python 3.12 --allow-existing $tools;if($LASTEXITCODE){throw 'Could not prepare Python 3.12'}}
- uv pip install --python $python -r (Join-Path $PSScriptRoot 'tools-requirements.txt')
+ $lock=Join-Path $PSScriptRoot 'tools-windows.lock'
+ if(!(Test-Path -LiteralPath $lock -PathType Leaf)){throw 'Missing the verified Python package list.'}
+ $pending=Join-Path $tools '.setup-pending'
+ if(!(Test-Path -LiteralPath $python)){
+  Set-Content -LiteralPath $pending -Value 'Installing local tools' -Encoding ascii
+  & $uv venv --no-config --python 3.12 --allow-existing $tools
+  if($LASTEXITCODE){throw 'Could not prepare Python 3.12'}
+ }
+ & $uv pip install --no-config --python $python --only-binary :all: --require-hashes -r $lock
  if($LASTEXITCODE){throw 'Local dependencies could not be installed.'}
  Save-RelayComponent 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx' (Join-Path $models 'u2netp.onnx') '309C8469258DDA742793DCE0EBEA8E6DD393174F89934733ECC8B14C76F4DDD8'
+ & $python -I -B -c 'import PIL,pypdf,onnxruntime,numpy,tokenizers,py7zr'
+ if($LASTEXITCODE){throw 'Could not verify the installed local tools.'}
+ if(Test-Path -LiteralPath $pending){Remove-Item -LiteralPath $pending}
+}
+if($WithMedia){
+ $file=Join-Path $downloads 'ffmpeg-9.1.zip'
+ Save-RelayComponent 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' $file 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
+ Install-RelayBinaries $file (Join-Path $tools 'media') '^ff(mpeg|probe)\.exe$'
 }
 if($WithCloud){
  $file=Join-Path $downloads 'rclone-1.76.1.zip'

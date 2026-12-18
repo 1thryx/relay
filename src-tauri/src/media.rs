@@ -40,11 +40,8 @@ pub fn output(s: &App, j: &Job) -> PathBuf {
     ))
 }
 fn exe(name: &str) -> R<Command> {
-    let path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .filter(|p| p.is_absolute())
-        .map(|p| p.join(name))
-        .find(|p| p.is_file())
-        .ok_or("Install FFmpeg and ffprobe on PATH or turn off optimization.")?;
+    let path = crate::desk::on_path(name)
+        .ok_or("Install Media in Settings → Local tools or turn off optimization.")?;
     let mut cmd = Command::new(path);
     cmd.kill_on_drop(true).creation_flags(0x08000000);
     Ok(cmd)

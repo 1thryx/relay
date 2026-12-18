@@ -29,10 +29,10 @@ This is one-way delivery. Each changed file makes a new upload. Subfolder inputs
 
 ## Local tools on a new PC
 
-The installed desktop app can use Drop Shelf, Google Drive, scheduling, QR codes, and automations without the Python pack. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use PowerShell from the cloned project for the local pack. The installer creates a separate Python 3.12 environment, downloads pinned components and checks model and binary hashes. Keep FFmpeg and ffprobe on PATH for video, audio and upload optimization.
+In Rivlea 0.8, use **Settings → Local tools**. Google sign-in and sharing work without these downloads. The installer can fetch its own Python setup utility, Python 3.12 and FFmpeg. For a manual install from the checkout run the following in PowerShell.
 
 ```powershell
-.\scripts\install-tools.ps1 -WithCloud -WithAI -WithSpeech
+.\scripts\install-tools.ps1 -WithMedia -WithCloud -WithAI -WithSpeech
 ```
 
 Omit extra flags to install the base pack only. The base pack includes OCR, U²-Net background removal, images, text, PDF and archive support. The optional packs add [rclone](https://rclone.org/downloads/), [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32), [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with the [multilingual base model](https://huggingface.co/ggerganov/whisper.cpp).

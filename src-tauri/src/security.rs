@@ -129,12 +129,31 @@ pub fn browser(s: &str) -> R<()> {
     {
         return Err("Untrusted link. Open the file from Google Drive.".into());
     }
-    let link: Vec<u16> = u
-        .as_str()
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    // Delegate only allowlisted HTTPS links to the registered default browser.
+    open_link(u.as_str())
+}
+pub fn draft(to: &str, text: &str) -> R<()> {
+    let mut uri = url::Url::parse(&format!("mailto:{to}")).map_err(crate::err)?;
+    if uri.scheme() != "mailto"
+        || uri.path() != to
+        || uri.query().is_some()
+        || uri.fragment().is_some()
+    {
+        return Err("Invalid support address.".into());
+    }
+    let encoded = url::form_urlencoded::byte_serialize(text.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20");
+    uri.set_query(Some(&format!(
+        "subject=Rivlea%20beta%20feedback&body={encoded}"
+    )));
+    if uri.as_str().len() > 1900 {
+        return Err("Your email app may shorten this report. Use Copy report instead.".into());
+    }
+    open_link(uri.as_str())
+}
+fn open_link(link: &str) -> R<()> {
+    let link: Vec<u16> = link.encode_utf16().chain(std::iter::once(0)).collect();
+    // Callers restrict this to trusted HTTPS URLs or a draft for the publisher.
     let result = unsafe {
         windows_sys::Win32::UI::Shell::ShellExecuteW(
             std::ptr::null_mut(),

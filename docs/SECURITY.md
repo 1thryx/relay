@@ -34,7 +34,7 @@ The format and key derivation belong to rclone. Its standard format uses scrypt 
 
 ## Release status
 
-This is an unsigned development build. No automatic updater runs. Verify a trusted release checksum before manual installation. The project has no independent security audit or commercial distribution approval. Back up data and test recoverability before using it for sensitive work.
+The private 0.8 installer includes the native OAuth client and a support contact. Neither is confidential in a distributed application. Personal grants stay in the local credential store. Only the last incident type, timestamp and version are recorded for optional feedback. The user can review a draft before sending it in their own mail application. The private build has no update endpoint and no Windows publisher signature. See [candidate checks](WORKSPACE-08.md) for version-bound update verification. Verify a trusted release checksum before manual installation. The project has no independent security audit or commercial distribution approval. Back up data and test recoverability before using it for sensitive work.
 
 ## Local discovery and workflow history
 

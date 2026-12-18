@@ -10,9 +10,10 @@ import {
 import { account, web, useApp, native, call, reload, toast } from "./store";
 import { useBusy } from "./ui";
 import { AccountList } from "./AccountList";
+import { SignIn } from "./Welcome";
 import { Google } from "./Art";
 export function Accounts() {
-  const { accounts, configured } = useApp();
+  const { accounts, configured, builtInGoogle } = useApp();
   const [adding, add] = useState(false);
   const [full, broad] = useState(false);
   type Download = { project: string; fingerprint: string };
@@ -51,7 +52,9 @@ export function Accounts() {
           Back to accounts
         </button>
       )}
-      {!configured && recent ? (
+      {builtInGoogle ? (
+        <SignIn />
+      ) : !configured && recent ? (
         <>
           <div className="group stack">
             <div className="row success">
@@ -194,7 +197,7 @@ export function Accounts() {
           Check Downloads again
         </button>
       )}
-      {accounts.length ? null : native ? (
+      {accounts.length || builtInGoogle ? null : native ? (
         <button
           className={configured || recent ? "subtle" : "primary"}
           disabled={busy}

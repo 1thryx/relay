@@ -93,6 +93,8 @@ export const defaults = {
   }[],
   savedQueries: [] as string[],
   workers: 2,
+  skipWelcome: false,
+  checkUpdates: true,
   inactiveDays: 90,
   largeFileMiB: 0,
   defaultSyncMinutes: 15,
@@ -176,6 +178,8 @@ type Snapshot = {
   accounts: Profile[];
   local: Local;
   configured: boolean;
+  builtInGoogle?: boolean;
+  updatesEnabled?: boolean;
   transfers: Job[];
   history: History[];
   folder: string;

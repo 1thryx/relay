@@ -1,5 +1,32 @@
 # Release checks and limitations
 
+## 0.8.0 Private Windows beta
+
+This is an unsigned private beta candidate for Rivlea on Windows x64. [Rivlea 0.8 for Windows](WORKSPACE-08.md) covers tester setup, local tools, feedback, and maintainer build checks. Earlier sections below are historical records.
+
+### Verified with local fixtures
+
+- **Build and checks**. TypeScript (`tsc --noEmit`) and Vite production builds completed from the checkout root (`E:\Relay\Source`). All 43 Node tests passed with zero skips, including update signature verification, updater configuration checks, hash-pinned Python lockfile checks, and the optional WebDAV, document, and model fixtures. `npm audit` returned zero known vulnerabilities in the npm dependency tree. `cargo fmt --check` passed. The Rust release suite passed 57 tests (1 child-process helper marked ignored for direct execution and spawned by its parent containment test), including native client validation, allowlisted pack switches, HTTPS update endpoint checks, and bounded incident records.
+- **Update signature and Drive schema**. `node scripts/verify-update.mjs` verified the signed `Rivlea_0.8.0_x64-setup.exe` against its adjacent `.sig` and pinned `src-tauri/updater.pub` key (`requireSignedVersion: true`), rejecting both a modified installer byte and an incorrect version string. `node scripts/check-drive.mjs` matched 14 Drive API methods, fields, and scopes against revision 20261215 without account credentials.
+- **Optional local tools**. A clean-profile run of `scripts/install-tools.ps1` (`-WithMedia -WithCloud -WithAI -WithSpeech`) bootstrapped pinned `uv` 0.13.7, provisioned CPython 3.12.16, installed 44 hash-verified wheels from `scripts/tools-windows.lock`, verified SHA-256 hashes for FFmpeg 9.1, rclone 1.76.1, whisper.cpp b5907, U²-Net, MiniLM, CLIP, and Whisper base models, and passed core Python imports (`PIL`, `pypdf`, `onnxruntime`, `numpy`, `tokenizers`, `py7zr`, `rapidocr_onnxruntime`).
+- **Interface**. All 157 simulated browser cases passed with 0 issues across desktop widths from 760 to 1540 pixels and 380-pixel floating windows, including light mode with enlarged type and the 25 new cases covering first-run Welcome, privacy disclosure, and **Settings → Local tools**, **Updates**, and **Feedback**. These checks use synthetic state.
+
+### Windows package and in-place upgrade
+
+The 0.8.0 candidate produced NSIS (`Rivlea_0.8.0_x64-setup.exe`, 8.42 MiB, with Minisign `.sig`) and MSI (`Rivlea_0.8.0_x64_en-US.msi`, 11.93 MiB) x64 installers with the native Google Desktop client packaged at build time and no public update feed (`endpoints: []`). `scripts/verify-release.ps1` passed for application version (`0.8.0`), x64 Windows GUI header, NSIS CRC32 checksum, MSI product metadata, and executable size. WiX extraction confirmed the MSI `relay.exe` differed from the raw release binary only by the expected 3-byte Tauri bundle marker (`UNK` → `MSI`). The GNU linker repeated the multiple non-default manifests warning and WiX `dark` repeated the omitted dialog relationship warnings; neither blocked packaging or launch. This candidate has no Windows publisher certificate; the Minisign updater signature is separate from Authenticode.
+
+The installed application was upgraded in place after backing up the 0.7.0 executable, uninstall metadata, and SQLite database. The running `relay.exe` matched the built binary by SHA-256. Desktop and Start menu shortcuts and Windows uninstall registration resolved to `0.8.0`. SQLite schema remained version 3, `PRAGMA integrity_check` passed, and all 18 profile tables matched the pre-upgrade 0.7.0 backup with zero discrepancies.
+
+### Release boundaries
+
+| Area | Current behavior | Remaining work |
+| --- | --- | --- |
+| First-run sign-in and OAuth | Embedded native Desktop client for invited beta testers, cancelable browser flow, local-only mode, existing local overrides retained | Public OAuth verification, separate production Cloud project, and live consent, denial, cancellation, and 7-day expiry tests on clean user accounts remain open. |
+| Optional local tools | On-demand Settings installer with hash-pinned `uv`, Python lockfile, FFmpeg, rclone, whisper.cpp, and models | Clean Windows 10/11 VM checks under restricted PowerShell policies, proxy/offline interruption recovery, and third-party redistribution review remain open. |
+| Updates and signing | Version-bound Minisign verification and opt-in build-time Windows signing script; no public feed enabled | Windows Authenticode publisher certificate and end-to-end hosted HTTPS feed testing (real version-to-version upgrade, tamper rejection, rollback) remain open. |
+| Feedback and incidents | Bounded local incident note (category, version, timestamp), copyable preview, and optional mailto draft | Automatic telemetry is intentionally absent; power loss and forced termination produce no incident record. |
+| Core workspace, sync, providers, and Vault | Preserves 0.7.0 capabilities and SQLite schema 3 without migration | Clean-machine install/uninstall, WebView2 bootstrap, live multi-provider and Vault security review, and hosted sharing services remain open. |
+
 ## 0.7.0 Windows desktop preview
 
 This is a desktop milestone for the Rivlea 2.0 project. [Using the new features](WORKSPACE-07.md) covers the defaults, limitations, database changes and rollback. Earlier sections below are historical records.

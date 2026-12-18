@@ -2,7 +2,11 @@
 
 **Your cloud. Without the friction.**
 
-Rivlea is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Rivlea account or storage plan. This is an unsigned development release. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
+Rivlea is a Windows x64 Tauri application for Google Drive. It talks directly to Google, uses your current account's storage, and has no hosted Rivlea account or storage plan. The 0.8 candidate is a private Windows beta without a publisher certificate. See [validation and remaining work](docs/VALIDATION.md) for the limits of this build.
+
+## Rivlea 0.8.0
+
+[Install the private beta](docs/WORKSPACE-08.md) and select **Sign in with Google** using an invited account. The candidate includes the Google desktop client. Optional file, media, cloud and AI components install from Settings. The public update channel is disabled.
 
 ## Rivlea 0.7.0
 
@@ -69,8 +73,8 @@ Use **Quit Rivlea** in the tray before starting a development build on a PC with
 
 If you have the Windows packages, install either the NSIS setup or the MSI. The NSIS setup is per user. An MSI is provided for Windows Installer deployments. Choose one format on a given PC. No Node.js or Rust installation is required by end users. Rivlea uses Microsoft Edge WebView2. The installers use the WebView2 download bootstrapper if the runtime is missing. Internet access is required for Drive and for downloading a missing runtime.
 
-1. Launch Rivlea and click **Connect Drive**. Follow [Google Cloud and OAuth setup](docs/GOOGLE_SETUP.md) to create your Desktop app client. Download its JSON, return to Rivlea, verify the project ID and click **Use this client and sign in**. Keep the JSON private.
-2. Finish sign-in through your browser. The automatic setup selects **Rivlea files only** for uploading new content. Use **Full Google Drive** if you want to browse pre-existing files.
+1. In the private beta choose **Sign in with Google** and select your invited account. Use **Use local tools instead** to skip sign-in. Source builds without a client still use [developer setup](docs/GOOGLE_SETUP.md).
+2. Approve access in your system browser. New beta connections use **Rivlea files only**. Add optional components from **Settings → Local tools**.
 3. Open **Quick Share**, choose a destination and link access, then drop files or folders, use the Windows picker or press Ctrl+V. With more than one selected path, choose separate links or one new folder. Private is the initial setting. It preserves inherited permissions. Copying a link never grants access by itself. Click **Manage sharing** beside a completed transfer to change access or revoke the link.
 4. Open **Uploads** for status, pause, retry, cancellation, download history and copied links. Closing Rivlea normally keeps the tray process running. Use **Quit Rivlea** in the tray to stop it completely.
 5. Use Ctrl+Shift+U for the compact uploader, Ctrl+K for commands, Ctrl+F for search, and the question mark for other shortcuts. Set account-specific defaults under **Settings → Sharing**. Turning on Explorer integration uses those defaults immediately for the active account, including public access if you explicitly chose it.

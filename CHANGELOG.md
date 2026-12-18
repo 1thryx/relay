@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 • Private Windows beta
+
+- Added first-run Google sign-in, cancel and local-only startup, with the desktop client provided by the build. Existing profiles retain schema 3.
+- Added on-demand local tool installation with pinned packages, FFmpeg discovery and optional AI, speech and cloud components.
+- Added a local incident summary, a feedback preview, an optional mail draft, version-bound update verification and opt-in publisher signing at build time. This candidate ships without a hosted update channel.
+- See the [guide](docs/WORKSPACE-08.md) and [verification record](docs/VALIDATION.md) for setup, release checks and outstanding work.
+
+
 ## 0.7.0 • Desktop preview
 
 - Added optional Office and PDF text extraction, exact phrase search, offline MiniLM and CLIP similarity queries and reuse of unchanged local entries. Added a menu for managing active-account Drive results.

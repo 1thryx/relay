@@ -26,6 +26,9 @@ import Quick from "./Quick";
 import Activity, { useWork } from "./Activity";
 import "./workspace.css";
 import "./next.css";
+import "./release.css";
+import { Guard, incident, useUpdateChecks } from "./Release";
+import { Welcome } from "./Welcome";
 const Vault = lazy(() => import("./Vault"));
 const Capture = lazy(() => import("./Capture"));
 const Sync = lazy(() => import("./Sync"));
@@ -40,6 +43,7 @@ const Dialogs = lazy(() => import("./Dialogs")),
   Transfers = lazy(() => import("./Transfers"));
 function App() {
   useWork();
+  useUpdateChecks();
   const {
     ready,
     settings: p,
@@ -51,7 +55,16 @@ function App() {
     modal,
   } = useApp();
   useEffect(() => {
-    task(init());
+    task(
+      init().catch((e) => {
+        incident("startup");
+        set({
+          ready: true,
+          warning: "Startup failed. Close Rivlea and try again.",
+        });
+        throw e;
+      }),
+    );
     window.addEventListener("keydown", shortcuts);
     window.addEventListener("online", refresh);
     const id = setInterval(() => {
@@ -90,6 +103,8 @@ function App() {
     );
     return () => clearTimeout(timer);
   }, [active, revision]);
+  const welcome =
+    ready && !floating && !active && !p.skipWelcome && page === "Quick Share";
   const reduced =
     p.motion === "Off" ||
     matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -109,7 +124,7 @@ function App() {
   return (
     <MotionConfig reducedMotion={reduced ? "always" : "never"}>
       <div
-        className={"app " + (floating ? "floatApp" : "")}
+        className={"app " + (floating ? "floatApp" : welcome ? "firstRun" : "")}
         data-theme={theme}
         data-density={p.density}
         data-motion={p.motion}
@@ -118,7 +133,7 @@ function App() {
         <Titlebar />
         <RecordingStatus />
         <div className="shell">
-          {!floating && <Sidebar />}
+          {!floating && !welcome && <Sidebar />}
           <main>
             {warning && (
               <button
@@ -142,6 +157,8 @@ function App() {
               >
                 {!ready ? (
                   <Waiting />
+                ) : welcome ? (
+                  <Welcome />
                 ) : page === "Drop Shelf" || page === "File Tools" ? (
                   <Shelf key={active} />
                 ) : page === "Vault" ? (
@@ -201,5 +218,13 @@ function App() {
     </MotionConfig>
   );
 }
-window.addEventListener("unhandledrejection", (e) => problem(e.reason));
-createRoot(document.getElementById("root")!).render(<App />);
+window.addEventListener("unhandledrejection", (e) => {
+  incident("promise");
+  problem(e.reason);
+});
+window.addEventListener("error", () => incident("script"));
+createRoot(document.getElementById("root")!).render(
+  <Guard>
+    <App />
+  </Guard>,
+);
